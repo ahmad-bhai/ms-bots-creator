@@ -2,184 +2,206 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#171f2e" />
   <title>Sign In — MS BOTS CREATOR</title>
-  <link rel="manifest" href="manifest.json" />
-<link rel="icon" type="image/png" href="logo.png" />
-<link rel="apple-touch-icon" href="logo.png" />
-  <link rel="stylesheet" href="app.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-  <script src="config.js"></script>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/config.js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #f3f6fb;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      box-sizing: border-box;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: #171f2e;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 22px;
+      box-sizing: border-box;
+    }
+    .brand-header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .brand-logo-img {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      object-fit: cover;
+      margin-bottom: 8px;
+    }
+    .brand-title {
+      font-size: 19px;
+      font-weight: 800;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: #9aa7bc;
+      margin-top: 3px;
+    }
+    .form-group {
+      margin-bottom: 13px;
+    }
+    .form-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #9aa7bc;
+      margin-bottom: 6px;
+    }
+    .form-input {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #0d1117;
+      color: #f3f6fb;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #ffffff;
+      background: linear-gradient(135deg, #702b98, #c54fda, #e120e4);
+      cursor: pointer;
+    }
+    .notice-box {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      background: rgba(215, 4, 247, 0.14);
+      color: #f3b8ff;
+      border: 1px solid rgba(215, 4, 247, 0.35);
+    }
+    .notice-box.show {
+      display: block;
+    }
+    .auth-links {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 16px;
+      font-size: 13px;
+    }
+    .auth-links a {
+      color: #c54fda;
+      text-decoration: none;
+      font-weight: 700;
+    }
+  </style>
 </head>
 <body>
-  <div class="auth-wrapper">
-    <div class="auth-card">
-      <div class="brand-header">
-        <div class="brand-logo">MS</div>
-        <div class="brand-title">MS BOTS CREATOR</div>
-        <div class="brand-sub" id="stepSubtitle">Sign in to your account</div>
-      </div>
-
-      <!-- STEP 1: EMAIL & PASSWORD -->
-      <div id="stepForm">
-        <div class="form-group">
-          <label class="form-label">Email Address</label>
-          <input type="email" id="email" class="form-input" placeholder="you@gmail.com" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Password</label>
-          <input type="password" id="password" class="form-input" placeholder="Enter password" />
-        </div>
-        <button class="btn btn-primary" id="nextBtn" onclick="verifyCredentialsAndSendOTP()">Next</button>
-        <div class="auth-links">
-          <a href="forget-password.html">Forget Password?</a>
-          <a href="sign-up.html">Create Account</a>
-        </div>
-      </div>
-
-      <!-- STEP 2: AUTO-VERIFY OTP -->
-      <div id="stepOtp" style="display:none;">
-        <p style="font-size:13px; color:var(--text-secondary); text-align:center;">
-          Enter the 6-digit login OTP sent to <b id="sentEmailText" style="color:var(--text-primary);"></b>
-        </p>
-        <div class="otp-container">
-          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
-          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
-          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
-          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
-          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
-          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
-        </div>
-        <button class="btn btn-secondary" style="margin-top:16px;" onclick="backToForm()">Back</button>
-      </div>
+  <div class="auth-card">
+    <div class="brand-header">
+      <img src="/logo.png" alt="Logo" class="brand-logo-img" />
+      <div class="brand-title">MS BOTS CREATOR</div>
+      <div class="brand-sub">Sign in to manage your bots</div>
     </div>
-  </div>
 
-  <!-- Custom Alert Dialog -->
-  <div class="custom-dialog-overlay" id="customDialog">
-    <div class="custom-dialog-box">
-      <div class="custom-dialog-title" id="dialogTitle">Alert</div>
-      <div class="custom-dialog-msg" id="dialogMsg"></div>
-      <button class="btn btn-primary" id="dialogOkBtn">Okay</button>
+    <div class="notice-box" id="authNotice"></div>
+
+    <form onsubmit="submitLogin(event)">
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input type="email" id="loginEmail" class="form-input" placeholder="you@example.com" required />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="loginPassword" class="form-input" placeholder="Enter your password" required />
+      </div>
+
+      <div class="form-group" id="otpGroup" style="display:none;">
+        <label class="form-label">Email OTP Code (Sent every 3 hours)</label>
+        <input type="text" id="loginOtp" class="form-input" placeholder="6-digit OTP code" maxlength="6" />
+      </div>
+
+      <button type="submit" id="loginSubmitBtn" class="btn-primary">Sign In</button>
+    </form>
+
+    <div class="auth-links">
+      <a href="/sign-up">Create Account</a>
+      <a href="/admin">Admin Panel</a>
     </div>
   </div>
 
   <script>
-    let generatedOTP = "";
-    let loginPayload = {};
-
-    if (window.MS_CONFIG?.EMAILJS?.PUBLIC_KEY && !window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
-      emailjs.init({ publicKey: window.MS_CONFIG.EMAILJS.PUBLIC_KEY });
+    function showNotice(text) {
+      const el = document.getElementById("authNotice");
+      el.innerText = text;
+      el.classList.add("show");
     }
 
-    function showDialog(title, msg, onOk) {
-      document.getElementById("dialogTitle").innerText = title;
-      document.getElementById("dialogMsg").innerText = msg;
-      const overlay = document.getElementById("customDialog");
-      overlay.classList.add("active");
-      document.getElementById("dialogOkBtn").onclick = () => {
-        overlay.classList.remove("active");
-        if (typeof onOk === "function") onOk();
-      };
-    }
+    async function submitLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const otp = document.getElementById("loginOtp").value.trim();
+      const btn = document.getElementById("loginSubmitBtn");
 
-    async function verifyCredentialsAndSendOTP() {
-      const email = document.getElementById("email").value.trim().toLowerCase();
-      const password = document.getElementById("password").value;
-
-      if (!email || !password) return showDialog("Alert", "Email and password are required.");
-
-      const btn = document.getElementById("nextBtn");
       btn.disabled = true;
-      btn.innerText = "Checking...";
+      btn.innerText = "Please wait...";
 
       try {
-        const checkRes = await fetch("/api/auth?action=check-login", {
+        const res = await fetch("/api/auth?action=login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password })
+          body: JSON.stringify({ email, password, otp })
         });
-        const checkData = await checkRes.json();
-        if (!checkData.ok) {
-          return showDialog("Alert", checkData.error || "Invalid email or password.");
+        const data = await res.json();
+
+        if (!data.ok) {
+          showNotice(data.error || "Sign in failed.");
+          return;
         }
 
-        generatedOTP = String(Math.floor(100000 + Math.random() * 900000));
-        loginPayload = { email, password };
+        if (data.otpRequired) {
+          document.getElementById("otpGroup").style.display = "block";
+          document.getElementById("loginOtp").focus();
+          btn.innerText = "Verify OTP & Sign In";
+          showNotice(data.message || "OTP sent to your email. Enter code to continue.");
+          return;
+        }
 
-        if (window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
-          showDialog("EmailJS Setup Note", "Demo Login OTP: " + generatedOTP);
+        if (data.userId && data.loginKey) {
+          localStorage.setItem("ms_user_id", String(data.userId));
+          localStorage.setItem("ms_login_key", String(data.loginKey));
+          localStorage.setItem("ms_user_email", String(data.email || email));
+          window.location.replace("/dashboard");
         } else {
-          await emailjs.send(
-            window.MS_CONFIG.EMAILJS.SERVICE_ID,
-            window.MS_CONFIG.EMAILJS.TEMPLATE_ID,
-            {
-              to_email: email,
-              otp_code: generatedOTP,
-              purpose: "Sign In Verification"
-            }
-          );
+          showNotice("Session missing in server response.");
         }
-
-        document.getElementById("sentEmailText").innerText = email;
-        document.getElementById("stepForm").style.display = "none";
-        document.getElementById("stepOtp").style.display = "block";
-        document.getElementById("stepSubtitle").innerText = "OTP Verification";
-        const boxes = document.querySelectorAll(".otp-box");
-        boxes.forEach(b => { b.value = ""; b.classList.remove("verified", "error"); });
-        boxes[0].focus();
-      } catch (err) {
-        showDialog("Error", "Unable to verify login.");
+      } catch (_) {
+        showNotice("Network error while signing in.");
       } finally {
         btn.disabled = false;
-        btn.innerText = "Next";
+        if (document.getElementById("otpGroup").style.display === "block") {
+          btn.innerText = "Verify OTP & Sign In";
+        } else {
+          btn.innerText = "Sign In";
+        }
       }
     }
-
-    function backToForm() {
-      document.getElementById("stepOtp").style.display = "none";
-      document.getElementById("stepForm").style.display = "block";
-      document.getElementById("stepSubtitle").innerText = "Sign in to your account";
-    }
-
-    const otpBoxes = Array.from(document.querySelectorAll(".otp-box"));
-    otpBoxes.forEach((box, idx) => {
-      box.addEventListener("input", async (e) => {
-        const val = e.target.value.replace(/\D/g, "");
-        e.target.value = val.slice(-1);
-        otpBoxes.forEach(b => b.classList.remove("error"));
-
-        if (e.target.value && idx < otpBoxes.length - 1) otpBoxes[idx + 1].focus();
-
-        const entered = otpBoxes.map(b => b.value).join("");
-        if (entered.length === 6) {
-          if (entered === generatedOTP) {
-            otpBoxes.forEach(b => b.classList.add("verified"));
-            const res = await fetch("/api/auth?action=signin", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(loginPayload)
-            });
-            const data = await res.json();
-            if (!data.ok) {
-              otpBoxes.forEach(b => b.classList.remove("verified"));
-              return showDialog("Alert", data.error || "Sign in failed.");
-            }
-            // Har login par unique loginkey save hogi
-            localStorage.setItem("ms_session", JSON.stringify(data.session));
-            showDialog("Alert", "OTP verified", () => {
-              window.location.href = "dashboard.html";
-            });
-          } else {
-            otpBoxes.forEach(b => b.classList.add("error"));
-          }
-        }
-      });
-
-      box.addEventListener("keydown", (e) => {
-        if (e.key === "Backspace" && !box.value && idx > 0) otpBoxes[idx - 1].focus();
-      });
-    });
   </script>
 </body>
 </html>
