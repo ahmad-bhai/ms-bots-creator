@@ -2,8 +2,14 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#171f2e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>MS BOTS CREATOR</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
   <link rel="stylesheet" href="app.css" />
   <script src="config.js"></script>
 </head>
@@ -12,25 +18,25 @@
   <header class="topbar">
     <div class="topbar-left">
       <button class="icon-btn" id="backBtn" style="display:none;" onclick="goBack()" title="Back">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M19 12H5M12 19l-7-7 7-7"/>
         </svg>
       </button>
       <button class="icon-btn" id="menuBtn" onclick="toggleDrawer(true)" title="Menu">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M3 6h18M3 12h18M3 18h18"/>
         </svg>
       </button>
-      <div>
+      <div class="topbar-title-wrap">
         <div class="topbar-title" id="headerTitle">My bots</div>
         <div class="topbar-sub" id="headerSub" style="display:none;"></div>
       </div>
     </div>
 
     <div class="topbar-right">
-      <input type="text" id="topSearchInput" class="form-input" placeholder="Search..." style="display:none; width:175px; padding:7px 11px; font-size:13px;" oninput="handleSearch()" />
+      <input type="text" id="topSearchInput" class="form-input top-search-input" placeholder="Search..." style="display:none;" oninput="handleSearch()" />
       <button class="icon-btn" id="searchToggleBtn" onclick="toggleSearch()" title="Search">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
         </svg>
       </button>
@@ -42,45 +48,60 @@
   <aside class="side-drawer" id="sideDrawer">
     <div class="drawer-top">
       <button class="icon-btn theme-toggle-top" onclick="toggleTheme()" title="Toggle Theme">
-        <svg id="themeIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg id="themeSunIcon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="12" r="5"/>
           <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+        <svg id="themeMoonIcon" style="display:none;" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
         </svg>
       </button>
 
       <div class="account-row">
-        <div class="avatar-circle" id="avatarInitials">MS</div>
-        <div>
-          <div class="account-info-title">Account</div>
+        <img src="logo.png" alt="Logo" class="brand-logo-img" style="width:48px;height:48px;margin:0;border-radius:14px;" onerror="this.style.display='none';document.getElementById('avatarInitials').style.display='flex';" />
+        <div class="avatar-circle" id="avatarInitials" style="display:none;">MS</div>
+        <div style="min-width:0;">
+          <div class="account-info-title">MS BOTS CREATOR</div>
           <div class="account-email" id="drawerEmail">loading...</div>
-          <div class="account-uid" id="drawerUserId">ID: --------</div>
+          <div class="account-uid" id="drawerUserId">User ID: --------</div>
         </div>
       </div>
 
       <div class="drawer-logout-row">
-        <button class="logout-pill" onclick="logoutUser()">Logout</button>
+        <button class="logout-pill" onclick="logoutUser()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Logout</span>
+        </button>
+        <button class="logout-pill" id="pwaInstallDrawerBtn" style="display:none; border-color:var(--accent); color:var(--accent);" onclick="triggerPWAInstall()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Install App</span>
+        </button>
       </div>
     </div>
 
     <hr class="drawer-divider" />
 
     <div class="drawer-item active" id="navBots" onclick="switchMainSection('bots')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6M8 13h.01M16 13h.01"/>
       </svg>
       <span data-i18n="my_bots">My bots</span>
     </div>
 
     <div class="drawer-item" id="navLibs" onclick="switchMainSection('libs')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
       </svg>
       <span data-i18n="libs">Libs</span>
     </div>
 
     <div class="drawer-item" id="navSettings" onclick="switchMainSection('settings')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
       </svg>
       <span data-i18n="settings">Settings</span>
     </div>
@@ -93,34 +114,60 @@
       <div>Loading bots...</div>
     </div>
     <div id="botsListContainer"></div>
-    <button class="fab-left" onclick="openNewBotModal()" title="New Bot">+</button>
+    <button class="fab-left" onclick="openNewBotModal()" title="New Bot">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+    </button>
   </main>
 
-  <!-- VIEW 2: BOT DETAILS (DASHBOARD & COMMANDS) -->
+  <!-- VIEW 2: BOT DETAILS -->
   <main id="viewBotDetail" style="display:none;">
     <div class="bot-tabs">
-      <div class="bot-tab active" id="tabDashboard" onclick="switchBotTab('dashboard')">Dashboard</div>
+      <div class="bot-tab active" id="tabDashboard" onclick="switchBotTab('dashboard')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span>Dashboard</span>
+      </div>
       <div class="bot-tab" id="tabCommands" onclick="switchBotTab('commands')">
-        Commands <span class="badge-count" id="commandsCountBadge">0</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+        </svg>
+        <span>Commands</span>
+        <span class="badge-count" id="commandsCountBadge">0</span>
       </div>
     </div>
 
     <!-- Bot Dashboard Subview -->
     <div id="subviewBotDashboard">
       <div class="panel-card">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
-          <div>
-            <div style="font-size:18px; font-weight:800;" id="detailBotName">Bot</div>
-            <div style="font-size:13px; color:var(--text-secondary); margin-top:2px;">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <div style="min-width:0;">
+            <div style="font-size:18px; font-weight:800; word-break:break-word;" id="detailBotName">Bot</div>
+            <div style="font-size:13px; color:var(--text-secondary); margin-top:3px;">
               ID: <span id="detailBotId">0000000</span>
             </div>
           </div>
-          <span id="detailBotStatusPill" style="padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; background:rgba(15,175,89,0.18); color:#0faf59;">● Works</span>
+          <span id="detailBotStatusPill" style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:700; background:rgba(15,175,89,0.16); color:#0faf59; flex-shrink:0;">
+            <span class="status-dot works"></span>
+            <span>Works</span>
+          </span>
         </div>
 
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-          <button class="btn btn-secondary" style="flex:1;" onclick="openEditBotModal()">✏️ Edit bot</button>
-          <button class="btn btn-primary" style="flex:1;" onclick="openBotInTelegram()">↗️ Open</button>
+          <button class="btn btn-secondary" style="flex:1; min-width:120px;" onclick="openEditBotModal()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+            <span>Edit bot</span>
+          </button>
+          <button class="btn btn-primary" style="flex:1; min-width:120px;" onclick="openBotInTelegram()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+            </svg>
+            <span>Open</span>
+          </button>
         </div>
       </div>
 
@@ -131,31 +178,43 @@
 
     <!-- Bot Commands Subview -->
     <div id="subviewBotCommands" style="display:none;">
-      <div style="padding:12px 16px; font-size:14px; font-weight:700; color:var(--text-secondary); border-bottom:1px solid var(--border-color);">
+      <div style="padding:12px 16px; font-size:13px; font-weight:700; color:var(--text-secondary); border-bottom:1px solid var(--border-color);">
         Commands (<span id="commandsHeaderCount">0</span>)
       </div>
       <div id="commandsListContainer"></div>
-      <button class="fab-left" onclick="openNewCommandModal()" title="Add Command">+</button>
+      <button class="fab-left" onclick="openNewCommandModal()" title="Add Command">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
     </div>
   </main>
 
   <!-- VIEW 3: COMMAND CODE EDITOR -->
   <main id="viewCommandEditor" style="display:none;">
     <div class="panel-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+        <div style="min-width:0;">
           <div style="font-size:16px; font-weight:800;" id="editorCmdTitle">/start</div>
-          <div style="font-size:12px; color:var(--text-secondary);" id="editorCmdMeta">BJS JavaScript Engine</div>
+          <div style="font-size:12px; color:var(--text-secondary);">BJS JavaScript Engine</div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button class="btn btn-secondary" style="width:auto; padding:8px 12px; font-size:12px;" onclick="openEditCommandMetaModal()">Options</button>
-          <button class="btn btn-danger" style="width:auto; padding:8px 12px; font-size:12px;" onclick="deleteCurrentCommand()">Delete</button>
+          <button class="btn btn-secondary" style="width:auto; padding:8px 12px; font-size:12px;" onclick="openEditCommandMetaModal()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4"/>
+            </svg>
+            <span>Options</span>
+          </button>
+          <button class="btn btn-danger" style="width:auto; padding:8px 12px; font-size:12px;" onclick="deleteCurrentCommand()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            </svg>
+            <span>Delete</span>
+          </button>
         </div>
       </div>
 
-      <textarea id="commandCodeArea" class="code-textarea scheme-dark" spellcheck="false" placeholder="// Write BJS Bot Code here...
-// Example:
-// Bot.sendMessage('Hello ' + user.first_name + '!');"></textarea>
+      <textarea id="commandCodeArea" class="code-textarea scheme-dark" spellcheck="false" placeholder="// Write BJS Bot Code here..."></textarea>
 
       <div style="display:flex; gap:10px; margin-top:14px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="closeCommandEditor()">Cancel</button>
@@ -167,49 +226,91 @@
   <!-- VIEW 4: LIBS -->
   <main id="viewLibs" style="display:none;">
     <div class="panel-card">
-      <div style="font-size:16px; font-weight:800; margin-bottom:6px;">Bot Libraries</div>
+      <div style="font-size:16px; font-weight:800; margin-bottom:4px;">Bot Libraries</div>
       <div style="font-size:13px; color:var(--text-secondary); margin-bottom:14px;">
-        Install helper libraries into your active or selected bot.
+        Install helper libraries into your bot environment.
       </div>
       <div id="libsListContainer"></div>
     </div>
   </main>
 
-  <!-- VIEW 5: SETTINGS -->
+  <!-- VIEW 5: SETTINGS (CUSTOM MODERN SELECTORS) -->
   <main id="viewSettings" style="display:none;">
     <div class="panel-card">
-      <div style="font-size:15px; font-weight:800; margin-bottom:12px;">Appearance</div>
+      <div style="font-size:15px; font-weight:800; margin-bottom:14px;">Appearance</div>
+
       <div class="form-group">
         <label class="form-label">App Theme</label>
-        <select id="settingTheme" class="form-input" onchange="changeAppTheme(this.value)">
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
-        </select>
+        <div class="custom-select-trigger" onclick="openCustomSelector('theme')">
+          <div class="custom-select-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2">
+              <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2"/>
+            </svg>
+            <span id="selectedThemeLabel">Dark</span>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </div>
       </div>
-      <div class="form-group">
+
+      <div class="form-group" style="margin-bottom:0;">
         <label class="form-label">Code Editor Scheme</label>
-        <select id="settingEditorScheme" class="form-input" onchange="changeEditorScheme(this.value)">
-          <option value="scheme-dark">GitHub Dark</option>
-          <option value="scheme-github-light">GitHub Light</option>
-          <option value="scheme-monokai">Monokai</option>
-          <option value="scheme-dracula">Dracula</option>
-        </select>
+        <div class="custom-select-trigger" onclick="openCustomSelector('scheme')">
+          <div class="custom-select-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2">
+              <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+            </svg>
+            <span id="selectedSchemeLabel">GitHub Dark</span>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </div>
       </div>
     </div>
 
     <div class="panel-card">
-      <div style="font-size:15px; font-weight:800; margin-bottom:12px;">Language</div>
+      <div style="font-size:15px; font-weight:800; margin-bottom:14px;">Language & App</div>
+
       <div class="form-group">
         <label class="form-label">App Language</label>
-        <select id="settingLanguage" class="form-input" onchange="changeAppLanguage(this.value)">
-          <option value="en">English (en)</option>
-          <option value="ur">اردو / Roman Urdu (ur)</option>
-          <option value="ar">العربية (ar)</option>
-          <option value="es">Español (es)</option>
-        </select>
+        <div class="custom-select-trigger" onclick="openCustomSelector('lang')">
+          <div class="custom-select-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+            </svg>
+            <span id="selectedLangLabel">English (en)</span>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </div>
       </div>
+
+      <button class="btn btn-primary" id="pwaInstallSettingsBtn" onclick="triggerPWAInstall()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Add to Home Screen / Install App</span>
+      </button>
     </div>
   </main>
+
+  <!-- CUSTOM MODERN SELECTOR BOTTOM SHEET -->
+  <div class="selector-overlay" id="customSelectorOverlay" onclick="closeCustomSelector(event)">
+    <div class="selector-sheet" onclick="event.stopPropagation()">
+      <div class="selector-header">
+        <span id="customSelectorTitle">Select Option</span>
+        <button class="icon-btn" style="width:32px;height:32px;" onclick="document.getElementById('customSelectorOverlay').classList.remove('open')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="customSelectorOptions"></div>
+    </div>
+  </div>
 
   <!-- MODAL: NEW BOT -->
   <div class="modal-overlay" id="newBotModal">
@@ -224,15 +325,16 @@
         <input type="text" id="newBotToken" class="form-input" placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" />
       </div>
 
-      <div style="background:var(--bg-input); border:1px solid var(--border-color); border-radius:12px; padding:12px; margin:14px 0;">
-        <div style="font-size:13px; font-weight:700; margin-bottom:4px;">How to get Token?</div>
-        <div style="font-size:12px; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">
+      <div style="background:var(--bg-input); border:1px solid var(--border-color); border-radius:14px; padding:13px; margin:14px 0;">
+        <div style="font-size:13px; font-weight:700; margin-bottom:5px;">How to get Token?</div>
+        <div style="font-size:12px; color:var(--text-secondary); line-height:1.5; margin-bottom:10px;">
           1. Open <b>@BotFather</b> on Telegram.<br/>
           2. Send <b>/newbot</b> and follow the instructions.<br/>
           3. Copy the HTTP API Token and paste it above.
         </div>
-        <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size:13px; padding:9px 12px; text-decoration:none;">
-          Get Token (@BotFather)
+        <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size:13px; padding:10px 12px; text-decoration:none;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l6.5 2.5L17 7l-5.5 7.5L18 18l3-15z"/></svg>
+          <span>Get Token (@BotFather)</span>
         </a>
       </div>
 
@@ -255,7 +357,12 @@
         <label class="form-label">Token</label>
         <input type="text" id="editBotToken" class="form-input" placeholder="Paste Telegram Bot Token" />
       </div>
-      <button class="btn btn-danger" style="margin-bottom:14px;" onclick="deleteCurrentBot()">Delete bot</button>
+      <button class="btn btn-danger" style="margin-bottom:14px;" onclick="deleteCurrentBot()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        </svg>
+        <span>Delete bot</span>
+      </button>
       <div style="display:flex; gap:10px;">
         <button class="btn btn-secondary" onclick="closeModal('editBotModal')">CANCEL</button>
         <button class="btn btn-primary" onclick="saveBotEdits()">SAVE</button>
@@ -263,16 +370,20 @@
     </div>
   </div>
 
-  <!-- MODAL: NEW / EDIT COMMAND METADATA (Matches Screenshots 9 & 10) -->
+  <!-- MODAL: NEW / EDIT COMMAND METADATA -->
   <div class="modal-overlay" id="commandMetaModal">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
         <div style="font-size:18px; font-weight:800;" id="cmdModalTitle">New Command</div>
-        <button class="icon-btn" onclick="closeModal('commandMetaModal')">✕</button>
+        <button class="icon-btn" style="width:32px;height:32px;" onclick="closeModal('commandMetaModal')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Command</label>
+        <label class="form-label">Command (use * for all messages)</label>
         <input type="text" id="cmdNameInput" class="form-input" placeholder="/start" />
       </div>
       <div class="form-group">
@@ -293,10 +404,10 @@
       </div>
       <div class="form-group">
         <label class="form-label">Allowed only for group</label>
-        <input type="text" id="cmdGroupInput" class="form-input" placeholder="Group ID or name (optional)" />
+        <input type="text" id="cmdGroupInput" class="form-input" placeholder="Group ID, title, or leave empty" />
       </div>
 
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:var(--bg-input); border-radius:12px; border:1px solid var(--border-color); margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 13px; background:var(--bg-input); border-radius:13px; border:1px solid var(--border-color); margin-bottom:12px;">
         <span style="font-size:14px; font-weight:600;">Wait for answer</span>
         <label class="switch">
           <input type="checkbox" id="cmdWaitToggle" />
@@ -333,8 +444,102 @@
     let currentBot = null;
     let currentCommand = null;
     let editingMetaMode = false;
-    let currentMainSection = "bots";
     let searchQuery = "";
+    let deferredInstallPrompt = null;
+
+    // Register Service Worker for PWA
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => null);
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const drawerBtn = document.getElementById("pwaInstallDrawerBtn");
+      if (drawerBtn) drawerBtn.style.display = "inline-flex";
+    });
+
+    async function triggerPWAInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById("pwaInstallDrawerBtn").style.display = "none";
+      } else {
+        showDialog(
+          "Install App",
+          "Open your browser menu (three dots or Share icon) and tap 'Add to Home screen' or 'Install app' to install MS BOTS CREATOR."
+        );
+      }
+    }
+
+    const SELECTOR_CONFIG = {
+      theme: {
+        title: "App Theme",
+        options: [
+          { value: "dark", label: "Dark" },
+          { value: "light", label: "Light" }
+        ],
+        getCurrent: () => localStorage.getItem("ms_theme") || "dark",
+        onSelect: (val) => changeAppTheme(val, true)
+      },
+      scheme: {
+        title: "Code Editor Scheme",
+        options: [
+          { value: "scheme-dark", label: "GitHub Dark" },
+          { value: "scheme-github-light", label: "GitHub Light" },
+          { value: "scheme-monokai", label: "Monokai" },
+          { value: "scheme-dracula", label: "Dracula" }
+        ],
+        getCurrent: () => localStorage.getItem("ms_editor_scheme") || "scheme-dark",
+        onSelect: (val) => changeEditorScheme(val, true)
+      },
+      lang: {
+        title: "App Language",
+        options: [
+          { value: "en", label: "English (en)" },
+          { value: "ur", label: "Roman Urdu / اردو (ur)" },
+          { value: "ar", label: "العربية (ar)" },
+          { value: "es", label: "Español (es)" }
+        ],
+        getCurrent: () => localStorage.getItem("ms_lang") || "en",
+        onSelect: (val) => changeAppLanguage(val, true)
+      }
+    };
+
+    function openCustomSelector(type) {
+      const cfg = SELECTOR_CONFIG[type];
+      if (!cfg) return;
+      document.getElementById("customSelectorTitle").innerText = cfg.title;
+      const currentVal = cfg.getCurrent();
+      const listEl = document.getElementById("customSelectorOptions");
+
+      listEl.innerHTML = cfg.options.map(opt => {
+        const isSel = opt.value === currentVal;
+        return `
+          <div class="selector-option ${isSel ? "selected" : ""}" onclick="selectCustomOption('${type}', '${opt.value}')">
+            <div class="selector-option-left">
+              <span style="font-size:15px; font-weight:700;">${escapeHtml(opt.label)}</span>
+            </div>
+            <div class="selector-radio"></div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("customSelectorOverlay").classList.add("open");
+    }
+
+    function selectCustomOption(type, value) {
+      const cfg = SELECTOR_CONFIG[type];
+      if (cfg) cfg.onSelect(value);
+      document.getElementById("customSelectorOverlay").classList.remove("open");
+    }
+
+    function closeCustomSelector(e) {
+      if (e.target.id === "customSelectorOverlay") {
+        document.getElementById("customSelectorOverlay").classList.remove("open");
+      }
+    }
 
     const AVAILABLE_LIBS = [
       { id: "coinpayments", name: "CoinPaymentsLib", desc: "Crypto deposits & withdrawals integration" },
@@ -346,7 +551,7 @@
 
     const I18N = {
       en: { my_bots: "My bots", libs: "Libs", settings: "Settings" },
-      ur: { my_bots: "میرے بوٹس (My bots)", libs: "لائبریریز (Libs)", settings: "سیٹنگز (Settings)" },
+      ur: { my_bots: "My bots (میرے بوٹس)", libs: "Libs (لائبریریز)", settings: "Settings (سیٹنگز)" },
       ar: { my_bots: "بوتاتي", libs: "المكتبات", settings: "الإعدادات" },
       es: { my_bots: "Mis bots", libs: "Librerías", settings: "Ajustes" }
     };
@@ -401,7 +606,6 @@
         return;
       }
 
-      // Verify loginKey with backend
       const verifyRes = await fetch("/api/auth?action=verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -442,22 +646,29 @@
       const filtered = bots.filter(b => b.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
       if (filtered.length === 0) {
-        container.innerHTML = `<div style="text-align:center; padding:50px 20px; color:var(--text-secondary);">No bots found. Tap <b>+</b> to create your first bot.</div>`;
+        container.innerHTML = `<div style="text-align:center; padding:55px 20px; color:var(--text-secondary);">No bots found. Tap the <b>+</b> button below to create your first bot.</div>`;
         return;
       }
 
       container.innerHTML = filtered.map(bot => {
-        const statusClass = bot.status === "works" ? "works" : (bot.status === "stopped" ? "stopped" : "");
-        const statusText = bot.status === "works" ? "Works" : (bot.status === "stopped" ? "stopped" : "");
+        const isWorks = bot.status === "works";
+        const statusClass = isWorks ? "works" : "stopped";
+        const statusText = isWorks ? "Works" : "Stopped";
         return `
           <div class="bot-item ${statusClass}" onclick="openBotDetail('${bot.id}')">
             <div class="bot-avatar">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l6.5 2.5L17 7l-5.5 7.5L18 18l3-15z"/></svg>
             </div>
-            <div>
+            <div style="min-width:0; flex:1;">
               <div class="bot-name">${escapeHtml(bot.name)}</div>
-              ${statusText ? `<div class="bot-status">${statusText}</div>` : ""}
+              <div class="bot-status">
+                <span class="status-dot ${statusClass}"></span>
+                <span>${statusText}</span>
+              </div>
             </div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
           </div>
         `;
       }).join("");
@@ -523,15 +734,15 @@
       const btn = document.getElementById("toggleBotRunBtn");
 
       if (isWorking) {
-        pill.innerText = "● Works";
-        pill.style.background = "rgba(15,175,89,0.18)";
+        pill.innerHTML = `<span class="status-dot works"></span><span>Works</span>`;
+        pill.style.background = "rgba(15,175,89,0.16)";
         pill.style.color = "#0faf59";
         btn.innerText = "Stop bot";
         btn.className = "btn btn-danger";
       } else {
-        pill.innerText = "● Stopped";
-        pill.style.background = "rgba(229,57,53,0.18)";
-        pill.style.color = "#e53935";
+        pill.innerHTML = `<span class="status-dot stopped"></span><span>Stopped</span>`;
+        pill.style.background = "rgba(239,68,68,0.16)";
+        pill.style.color = "#ef4444";
         btn.innerText = "Launch bot";
         btn.className = "btn btn-primary";
       }
@@ -605,7 +816,7 @@
         document.getElementById("detailBotName").innerText = name;
         closeModal("editBotModal");
         renderBotsList();
-        showDialog("Saved", "Bot changes saved successfully.");
+        showDialog("Saved", "Bot changes saved and webhook synced.");
       }
     }
 
@@ -658,11 +869,18 @@
 
       container.innerHTML = cmds.map(cmd => `
         <div class="bot-item" style="border-left-color:transparent;" onclick="openCommandEditor('${cmd.id}')">
-          <div class="bot-avatar" style="border-radius:10px;">&lt;&gt;</div>
-          <div style="flex:1;">
+          <div class="bot-avatar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+            </svg>
+          </div>
+          <div style="flex:1; min-width:0;">
             <div class="bot-name">${escapeHtml(cmd.command)}</div>
             ${cmd.answer ? `<div class="bot-status">${escapeHtml(cmd.answer)}</div>` : ""}
           </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
         </div>
       `).join("");
     }
@@ -699,11 +917,13 @@
     }
 
     async function submitCommandMeta() {
-      const command = document.getElementById("cmdNameInput").value.trim();
-      if (!command) return showDialog("Alert", "Command name is required (e.g. /start)");
+      const rawCmd = document.getElementById("cmdNameInput").value.trim();
+      if (!rawCmd) return showDialog("Alert", "Command name is required (e.g. /start or *)");
+
+      const formattedCmd = (rawCmd === "*" || rawCmd.startsWith("/")) ? rawCmd : "/" + rawCmd;
 
       const payload = {
-        command: command.startsWith("/") ? command : "/" + command,
+        command: formattedCmd,
         answer: document.getElementById("cmdAnswerInput").value.trim(),
         aliases: document.getElementById("cmdAliasesInput").value.trim(),
         help: document.getElementById("cmdHelpInput").value.trim(),
@@ -726,7 +946,7 @@
           ...payload,
           code: payload.answer
             ? `Bot.sendMessage(${JSON.stringify(payload.answer)});`
-            : `// Write BJS code for ${payload.command}\nBot.sendMessage("Command ${payload.command} executed!");`
+            : `// BJS JavaScript Code for ${payload.command}\nBot.sendMessage("Command executed!");`
         };
         currentBot.commands.push(newCmd);
         await syncCommandsToBackend();
@@ -762,7 +982,7 @@
 
     function deleteCurrentCommand() {
       if (!currentCommand) return;
-      showDialog("Destroy command", `Delete ${currentCommand.command}?`, async () => {
+      showDialog("Delete Command", `Delete ${currentCommand.command}?`, async () => {
         currentBot.commands = (currentBot.commands || []).filter(c => c.id !== currentCommand.id);
         await syncCommandsToBackend();
         closeCommandEditor();
@@ -788,13 +1008,13 @@
       container.innerHTML = AVAILABLE_LIBS.map(lib => {
         const isInstalled = installed.includes(lib.id);
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid var(--border-color);">
-            <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid var(--border-color);">
+            <div style="min-width:0;">
               <div style="font-weight:700; font-size:14px;">${lib.name}</div>
-              <div style="font-size:12px; color:var(--text-secondary);">${lib.desc}</div>
+              <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">${lib.desc}</div>
             </div>
-            <button class="btn ${isInstalled ? 'btn-secondary' : 'btn-primary'}" style="width:auto; padding:7px 14px; font-size:12px;" onclick="toggleInstallLib('${lib.id}')">
-              ${isInstalled ? "Installed ✓" : "Install"}
+            <button class="btn ${isInstalled ? 'btn-secondary' : 'btn-primary'}" style="width:auto; padding:8px 14px; font-size:12px; flex-shrink:0;" onclick="toggleInstallLib('${lib.id}')">
+              ${isInstalled ? "Installed" : "Install"}
             </button>
           </div>
         `;
@@ -819,7 +1039,6 @@
     }
 
     function switchMainSection(section) {
-      currentMainSection = section;
       toggleDrawer(false);
       hideAllViews();
       document.getElementById("backBtn").style.display = "none";
@@ -885,16 +1104,28 @@
 
     function changeAppTheme(theme, save = true) {
       document.documentElement.setAttribute("data-theme", theme);
-      const sel = document.getElementById("settingTheme");
-      if (sel) sel.value = theme;
+      const lbl = document.getElementById("selectedThemeLabel");
+      if (lbl) lbl.innerText = theme === "light" ? "Light" : "Dark";
+      const sun = document.getElementById("themeSunIcon");
+      const moon = document.getElementById("themeMoonIcon");
+      if (sun && moon) {
+        sun.style.display = theme === "dark" ? "block" : "none";
+        moon.style.display = theme === "light" ? "block" : "none";
+      }
       if (save) localStorage.setItem("ms_theme", theme);
     }
 
     function changeEditorScheme(scheme, save = true) {
       const area = document.getElementById("commandCodeArea");
       if (area) area.className = "code-textarea " + scheme;
-      const sel = document.getElementById("settingEditorScheme");
-      if (sel) sel.value = scheme;
+      const map = {
+        "scheme-dark": "GitHub Dark",
+        "scheme-github-light": "GitHub Light",
+        "scheme-monokai": "Monokai",
+        "scheme-dracula": "Dracula"
+      };
+      const lbl = document.getElementById("selectedSchemeLabel");
+      if (lbl) lbl.innerText = map[scheme] || "GitHub Dark";
       if (save) localStorage.setItem("ms_editor_scheme", scheme);
     }
 
@@ -904,8 +1135,14 @@
         const key = el.getAttribute("data-i18n");
         if (dict[key]) el.innerText = dict[key];
       });
-      const sel = document.getElementById("settingLanguage");
-      if (sel) sel.value = lang;
+      const map = {
+        en: "English (en)",
+        ur: "Roman Urdu / اردو (ur)",
+        ar: "العربية (ar)",
+        es: "Español (es)"
+      };
+      const lbl = document.getElementById("selectedLangLabel");
+      if (lbl) lbl.innerText = map[lang] || "English (en)";
       if (save) localStorage.setItem("ms_lang", lang);
     }
 
