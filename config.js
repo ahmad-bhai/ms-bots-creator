@@ -4,7 +4,7 @@ window.MS_CONFIG = {
   FIREBASE_BASE: "https://leaderboard-fa467-default-rtdb.firebaseio.com",
   EMAILJS: {
     PUBLIC_KEY: "EcMoAlERszMcL6BTC",
-    SERVICE_ID: "service_061dfb9",
+    SERVICE_ID: "service_jkzeur7",
     TEMPLATE_ID: "template_fqm10fg"
   }
 };
