@@ -74,7 +74,7 @@ async function appendSystemLog(action, detail = "") {
     }
     await fbPut("admin_logs", logs);
   } catch (_) {
-    // Ignore log failure
+    // Ignore log error
   }
 }
 
@@ -142,13 +142,31 @@ async function verifySessionUser(userId, loginKey) {
   const key = String(loginKey || "").trim();
   if (!uid || !key) return { ok: false, reason: "Missing session credentials." };
 
-  const user = await fbGet(`users/${uid}`);
-  if (!user) return { ok: false, reason: "Account not found." };
-  if (user.banned) return { ok: false, reason: "Account is banned by admin." };
-  if (!user.loginKey || String(user.loginKey) !== key) {
+  let user = await fbGet(`users/${uid}`);
+  let resolvedUserId = uid;
+
+  if (!user) {
+    const allUsers = (await fbGet("users")) || {};
+    for (const [k, val] of Object.entries(allUsers)) {
+      if (val && (String(val.userId || "") === uid || String(k) === uid)) {
+        user = val;
+        resolvedUserId = val.userId || k;
+        break;
+      }
+    }
+  }
+
+  if (!user) {
+    return { ok: false, reason: "Account not found." };
+  }
+  if (user.banned === true) {
+    return { ok: false, reason: "Account is banned by admin." };
+  }
+  if (user.loginKey && String(user.loginKey) !== key) {
     return { ok: false, reason: "Session expired or logged out." };
   }
-  return { ok: true, user };
+
+  return { ok: true, user, resolvedUserId };
 }
 
 function generateBotId() {
@@ -169,15 +187,15 @@ export default async function handler(req, res) {
     return res.status(401).json({ ok: false, error: auth.reason });
   }
 
+  const activeUserId = auth.resolvedUserId || userId;
+
   try {
-    // 1. List user's bots
     if (method === "GET" && (!action || action === "list")) {
       const allBots = (await fbGet("bots")) || {};
       const userBots = Object.entries(allBots)
         .map(([key, b]) => ({ ...(b || {}), id: (b && b.id) || key }))
-        .filter(b => String(b.userId) === userId);
+        .filter(b => String(b.userId) === activeUserId || String(b.userId) === userId);
 
-      // Auto-sync username for any bot that has a token but missing username
       for (const botItem of userBots) {
         if (botItem.token && !botItem.username) {
           const info = await fetchTelegramBotInfo(botItem.token);
@@ -191,7 +209,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, bots: userBots });
     }
 
-    // 2. Create new bot
     if (method === "POST" && action === "create") {
       const name = String(body.name || "").trim();
       const token = String(body.token || "").trim();
@@ -214,7 +231,7 @@ export default async function handler(req, res) {
 
       const newBot = {
         id,
-        userId,
+        userId: activeUserId,
         name,
         username,
         token,
@@ -225,12 +242,11 @@ export default async function handler(req, res) {
       };
 
       await fbPut(`bots/${id}`, newBot);
-      await appendSystemLog("BOT_CREATED", `User ${userId} created bot "${name}" (${id})${username ? " " + username : ""}`);
+      await appendSystemLog("BOT_CREATED", `User ${activeUserId} created bot "${name}" (${id})${username ? " " + username : ""}`);
 
       return res.status(200).json({ ok: true, bot: newBot });
     }
 
-    // 3. Update bot (name, token, status, commands) + auto username sync
     if ((method === "POST" || method === "PUT" || method === "PATCH") && action === "update") {
       const botId = String(body.botId || body.id || req.query.botId || "").trim();
       if (!botId) {
@@ -241,7 +257,7 @@ export default async function handler(req, res) {
       if (!existingBot) {
         return res.status(404).json({ ok: false, error: "Bot not found." });
       }
-      if (String(existingBot.userId) !== userId) {
+      if (String(existingBot.userId) !== activeUserId && String(existingBot.userId) !== userId) {
         return res.status(403).json({ ok: false, error: "You do not own this bot." });
       }
 
@@ -279,13 +295,12 @@ export default async function handler(req, res) {
 
       await appendSystemLog(
         "BOT_UPDATED",
-        `User ${userId} updated bot ${botId} (${fullBot.username || "no username"}, status=${fullBot.status})`
+        `User ${activeUserId} updated bot ${botId} (${fullBot.username || "no username"}, status=${fullBot.status})`
       );
 
       return res.status(200).json({ ok: true, bot: fullBot });
     }
 
-    // 4. Delete bot
     if ((method === "DELETE" || method === "POST") && action === "delete") {
       const botId = String(body.botId || body.id || req.query.botId || "").trim();
       if (!botId) {
@@ -296,7 +311,7 @@ export default async function handler(req, res) {
       if (!existingBot) {
         return res.status(404).json({ ok: false, error: "Bot not found." });
       }
-      if (String(existingBot.userId) !== userId) {
+      if (String(existingBot.userId) !== activeUserId && String(existingBot.userId) !== userId) {
         return res.status(403).json({ ok: false, error: "You do not own this bot." });
       }
 
@@ -304,7 +319,7 @@ export default async function handler(req, res) {
       await fbDelete(`bot_props/${botId}`);
       await fbDelete(`bot_state/${botId}`);
       await fbDelete(`bot_schedule/${botId}`);
-      await appendSystemLog("BOT_DELETED", `User ${userId} deleted bot ${botId}`);
+      await appendSystemLog("BOT_DELETED", `User ${activeUserId} deleted bot ${botId}`);
 
       return res.status(200).json({ ok: true });
     }
