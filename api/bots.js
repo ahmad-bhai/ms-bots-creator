@@ -38,38 +38,13 @@ async function fetchTelegramBotUsername(token) {
   }
 }
 
-async function isSessionValid(userId, loginKey) {
-  if (!userId) return false;
-
-  const bannedEntry = await fbGet(`banned_users/${userId}`);
-  if (bannedEntry) return false;
-
-  const user = await fbGet(`users/${userId}`);
-  if (!user || user.banned === true) return false;
-
-  if (!loginKey) return true;
-
-  const validKeys = [
-    user.loginKey,
-    user.sessionKey,
-    user.key,
-    user.token
-  ]
-    .filter(Boolean)
-    .map(String);
-
-  if (validKeys.length === 0) return true;
-  return validKeys.includes(String(loginKey));
-}
-
 export default async function handler(req, res) {
   const action = String(req.query.action || req.body?.action || "").trim();
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
   const userId = String(body.userId || req.query.userId || "").trim();
-  const loginKey = String(body.loginKey || req.query.loginKey || "").trim();
 
-  if (!(await isSessionValid(userId, loginKey))) {
-    return res.status(401).json({ ok: false, error: "Invalid or banned user session." });
+  if (!userId) {
+    return res.status(400).json({ ok: false, error: "Missing userId." });
   }
 
   try {
@@ -125,7 +100,7 @@ export default async function handler(req, res) {
         const tgUsername = await fetchTelegramBotUsername(nextToken);
         if (tgUsername) {
           nextUsername = tgUsername;
-          if (!nextName || (!nextName.includes("_bot") && !nextName.includes("_Bot"))) {
+          if (!nextName || (!nextName.toLowerCase().endsWith("_bot") && !nextName.startsWith("@"))) {
             nextName = tgUsername;
           }
         }
