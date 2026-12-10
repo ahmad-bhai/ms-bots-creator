@@ -1,0 +1,24 @@
+{
+  "name": "MS BOTS CREATOR",
+  "short_name": "MS Bots",
+  "description": "Create, edit, and run Telegram bots with BJS JavaScript Engine",
+  "start_url": "/dashboard.html",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#161b26",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
