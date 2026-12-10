@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>MS BOTS CREATOR</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/png" href="logo.png" />
-  <link rel="apple-touch-icon" href="logo.png" />
-  <link rel="stylesheet" href="app.css" />
-  <script src="config.js"></script>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/config.js"></script>
 </head>
 <body>
   <!-- TOPBAR -->
@@ -58,7 +58,7 @@
       </button>
 
       <div class="account-row">
-        <img src="logo.png" alt="Logo" class="brand-logo-img" style="width:48px;height:48px;margin:0;border-radius:14px;" onerror="this.style.display='none';document.getElementById('avatarInitials').style.display='flex';" />
+        <img src="/logo.png" alt="Logo" class="brand-logo-img" style="width:48px;height:48px;margin:0;border-radius:14px;" onerror="this.style.display='none';document.getElementById('avatarInitials').style.display='flex';" />
         <div class="avatar-circle" id="avatarInitials" style="display:none;">MS</div>
         <div style="min-width:0;">
           <div class="account-info-title">MS BOTS CREATOR</div>
@@ -145,8 +145,11 @@
         <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:12px;">
           <div style="min-width:0;">
             <div style="font-size:18px; font-weight:800; word-break:break-word;" id="detailBotName">Bot</div>
-            <div style="font-size:13px; color:var(--text-secondary); margin-top:3px;">
+            <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">
               ID: <span id="detailBotId">0000000</span>
+            </div>
+            <div id="detailBotUsernameRow" style="font-size:13px; color:var(--accent); font-weight:700; margin-top:3px; display:none;">
+              Username: <span id="detailBotUsername"></span>
             </div>
           </div>
           <span id="detailBotStatusPill" style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:700; background:rgba(15,175,89,0.16); color:#0faf59; flex-shrink:0;">
@@ -321,7 +324,7 @@
         <input type="text" id="newBotName" class="form-input" placeholder="e.g. MS_AUTO_RUNNER_bot" />
       </div>
       <div class="form-group">
-        <label class="form-label">Token (Optional)</label>
+        <label class="form-label">Token (Optional — Auto-detects @username)</label>
         <input type="text" id="newBotToken" class="form-input" placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" />
       </div>
 
@@ -354,7 +357,7 @@
         <input type="text" id="editBotName" class="form-input" />
       </div>
       <div class="form-group">
-        <label class="form-label">Token</label>
+        <label class="form-label">Token (Auto-syncs Bot @username)</label>
         <input type="text" id="editBotToken" class="form-input" placeholder="Paste Telegram Bot Token" />
       </div>
       <button class="btn btn-danger" style="margin-bottom:14px;" onclick="deleteCurrentBot()">
@@ -447,7 +450,6 @@
     let searchQuery = "";
     let deferredInstallPrompt = null;
 
-    // Register Service Worker for PWA
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => null);
     }
@@ -464,12 +466,47 @@
         deferredInstallPrompt.prompt();
         await deferredInstallPrompt.userChoice;
         deferredInstallPrompt = null;
-        document.getElementById("pwaInstallDrawerBtn").style.display = "none";
+        const drawerBtn = document.getElementById("pwaInstallDrawerBtn");
+        if (drawerBtn) drawerBtn.style.display = "none";
       } else {
         showDialog(
           "Install App",
           "Open your browser menu (three dots or Share icon) and tap 'Add to Home screen' or 'Install app' to install MS BOTS CREATOR."
         );
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Render emojis using https://magic-scripts-online.vercel.app/heart (Telegram style)
+    function renderTelegramEmojis(text) {
+      const emojiBase = (window.MS_CONFIG?.EMOJI_API_URL || "https://magic-scripts-online.vercel.app/heart").replace(/\/+$/, "");
+      const escaped = escapeHtml(text);
+      return escaped.replace(/(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/gu, (match) => {
+        const codePoints = Array.from(match).map(ch => ch.codePointAt(0).toString(16)).join("-");
+        return `<img src="${emojiBase}/${codePoints}.png" alt="${match}" title="${match}" style="width:18px;height:18px;vertical-align:-3px;display:inline-block;" onerror="this.replaceWith(document.createTextNode(this.alt))" />`;
+      });
+    }
+
+    // Auto-fetch Telegram bot @username when token is provided or bot is activated
+    async function autoFetchTelegramUsername(token) {
+      const cleanToken = String(token || "").trim();
+      if (!cleanToken) return "";
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(cleanToken)}/getMe`);
+        const data = await res.json();
+        if (data?.ok && data?.result?.username) {
+          return "@" + String(data.result.username).trim();
+        }
+        return "";
+      } catch (_) {
+        return "";
       }
     }
 
@@ -557,8 +594,8 @@
     };
 
     function showDialog(title, msg, onOk, showCancel = false) {
-      document.getElementById("dialogTitle").innerText = title;
-      document.getElementById("dialogMsg").innerText = msg;
+      document.getElementById("dialogTitle").innerHTML = renderTelegramEmojis(title);
+      document.getElementById("dialogMsg").innerHTML = renderTelegramEmojis(msg);
       const actions = document.getElementById("dialogActions");
       actions.innerHTML = "";
 
@@ -594,7 +631,7 @@
 
       const rawSession = localStorage.getItem("ms_session");
       if (!rawSession) {
-        window.location.href = "sign-in.html";
+        window.location.href = "/sign-in";
         return;
       }
 
@@ -602,7 +639,7 @@
         session = JSON.parse(rawSession);
       } catch (_) {
         localStorage.removeItem("ms_session");
-        window.location.href = "sign-in.html";
+        window.location.href = "/sign-in";
         return;
       }
 
@@ -614,7 +651,7 @@
       const verifyData = await verifyRes.json();
       if (!verifyData.ok) {
         localStorage.removeItem("ms_session");
-        window.location.href = "sign-in.html";
+        window.location.href = "/sign-in";
         return;
       }
 
@@ -631,6 +668,11 @@
 
       try {
         const res = await fetch(`/api/bots?action=list&userId=${encodeURIComponent(session.userId)}&loginKey=${encodeURIComponent(session.loginKey)}`);
+        if (res.status === 401) {
+          localStorage.removeItem("ms_session");
+          window.location.href = "/sign-in";
+          return;
+        }
         const data = await res.json();
         bots = data.bots || [];
         renderBotsList();
@@ -643,7 +685,10 @@
 
     function renderBotsList() {
       const container = document.getElementById("botsListContainer");
-      const filtered = bots.filter(b => b.name.toLowerCase().includes(searchQuery.toLowerCase()));
+      const filtered = bots.filter(b =>
+        String(b.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        String(b.username || "").toLowerCase().includes(searchQuery.toLowerCase())
+      );
 
       if (filtered.length === 0) {
         container.innerHTML = `<div style="text-align:center; padding:55px 20px; color:var(--text-secondary);">No bots found. Tap the <b>+</b> button below to create your first bot.</div>`;
@@ -654,16 +699,17 @@
         const isWorks = bot.status === "works";
         const statusClass = isWorks ? "works" : "stopped";
         const statusText = isWorks ? "Works" : "Stopped";
+        const unameBadge = bot.username ? ` • ${renderTelegramEmojis(bot.username)}` : "";
         return `
           <div class="bot-item ${statusClass}" onclick="openBotDetail('${bot.id}')">
             <div class="bot-avatar">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l6.5 2.5L17 7l-5.5 7.5L18 18l3-15z"/></svg>
             </div>
             <div style="min-width:0; flex:1;">
-              <div class="bot-name">${escapeHtml(bot.name)}</div>
+              <div class="bot-name">${renderTelegramEmojis(bot.name)}</div>
               <div class="bot-status">
                 <span class="status-dot ${statusClass}"></span>
-                <span>${statusText}</span>
+                <span>${statusText}</span>${unameBadge}
               </div>
             </div>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2">
@@ -692,6 +738,11 @@
         return showDialog("Alert", "Name required");
       }
 
+      let detectedUsername = "";
+      if (token) {
+        detectedUsername = await autoFetchTelegramUsername(token);
+      }
+
       const res = await fetch("/api/bots?action=create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -705,8 +756,13 @@
       const data = await res.json();
       if (!data.ok) return showDialog("Alert", data.error || "Could not create bot.");
 
+      const createdBot = {
+        ...data.bot,
+        username: data.bot?.username || detectedUsername || ""
+      };
+
       closeModal("newBotModal");
-      bots.unshift(data.bot);
+      bots.unshift(createdBot);
       renderBotsList();
     }
 
@@ -717,15 +773,28 @@
       hideAllViews();
       document.getElementById("viewBotDetail").style.display = "block";
       document.getElementById("backBtn").style.display = "inline-flex";
-      document.getElementById("headerTitle").innerText = currentBot.name;
+      document.getElementById("headerTitle").innerHTML = renderTelegramEmojis(currentBot.name);
       document.getElementById("headerSub").style.display = "block";
-      document.getElementById("headerSub").innerText = "#" + currentBot.id;
+      document.getElementById("headerSub").innerHTML = `#${escapeHtml(currentBot.id)}${currentBot.username ? " • " + renderTelegramEmojis(currentBot.username) : ""}`;
 
-      document.getElementById("detailBotName").innerText = currentBot.name;
+      document.getElementById("detailBotName").innerHTML = renderTelegramEmojis(currentBot.name);
       document.getElementById("detailBotId").innerText = currentBot.id;
+      renderBotUsernameRow();
       updateBotStatusUI();
       updateCommandsCount();
       switchBotTab("dashboard");
+    }
+
+    function renderBotUsernameRow() {
+      const row = document.getElementById("detailBotUsernameRow");
+      const val = document.getElementById("detailBotUsername");
+      if (currentBot?.username) {
+        row.style.display = "block";
+        val.innerHTML = renderTelegramEmojis(currentBot.username);
+      } else {
+        row.style.display = "none";
+        val.innerText = "";
+      }
     }
 
     function updateBotStatusUI() {
@@ -750,6 +819,12 @@
 
     async function toggleBotStatus() {
       const nextStatus = currentBot.status === "works" ? "stopped" : "works";
+
+      if (nextStatus === "works" && currentBot.token && !currentBot.username) {
+        const fetched = await autoFetchTelegramUsername(currentBot.token);
+        if (fetched) currentBot.username = fetched;
+      }
+
       const res = await fetch("/api/bots?action=update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -757,32 +832,36 @@
           userId: session.userId,
           loginKey: session.loginKey,
           botId: currentBot.id,
-          status: nextStatus
+          status: nextStatus,
+          token: currentBot.token || ""
         })
       });
       const data = await res.json();
       if (data.ok) {
         currentBot.status = nextStatus;
+        if (data.bot?.username) currentBot.username = data.bot.username;
+        renderBotUsernameRow();
+        document.getElementById("headerSub").innerHTML = `#${escapeHtml(currentBot.id)}${currentBot.username ? " • " + renderTelegramEmojis(currentBot.username) : ""}`;
         updateBotStatusUI();
         renderBotsList();
       }
     }
 
     async function openBotInTelegram() {
+      if (currentBot.username) {
+        window.open(`https://t.me/${currentBot.username.replace(/^@/, "")}`, "_blank");
+        return;
+      }
       if (!currentBot.token) {
         return showDialog("Alert", "Please add a Telegram Bot Token in Edit bot first.");
       }
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(currentBot.token)}/getMe`);
-        const info = await res.json();
-        if (info.ok && info.result?.username) {
-          window.open(`https://t.me/${info.result.username}`, "_blank");
-        } else {
-          showDialog("Alert", "Invalid Bot Token. Please check token in Edit bot.");
-        }
-      } catch (_) {
-        const cleanHandle = currentBot.name.replace(/^@/, "");
-        window.open(`https://t.me/${cleanHandle}`, "_blank");
+      const fetched = await autoFetchTelegramUsername(currentBot.token);
+      if (fetched) {
+        currentBot.username = fetched;
+        renderBotUsernameRow();
+        window.open(`https://t.me/${fetched.replace(/^@/, "")}`, "_blank");
+      } else {
+        showDialog("Alert", "Could not detect bot username. Please verify your Bot Token.");
       }
     }
 
@@ -796,6 +875,11 @@
       const name = document.getElementById("editBotName").value.trim();
       const token = document.getElementById("editBotToken").value.trim();
       if (!name) return showDialog("Alert", "Name required");
+
+      let syncedUsername = "";
+      if (token) {
+        syncedUsername = await autoFetchTelegramUsername(token);
+      }
 
       const res = await fetch("/api/bots?action=update", {
         method: "POST",
@@ -812,11 +896,14 @@
       if (data.ok) {
         currentBot.name = name;
         currentBot.token = token;
-        document.getElementById("headerTitle").innerText = name;
-        document.getElementById("detailBotName").innerText = name;
+        currentBot.username = data.bot?.username || syncedUsername || "";
+        document.getElementById("headerTitle").innerHTML = renderTelegramEmojis(name);
+        document.getElementById("headerSub").innerHTML = `#${escapeHtml(currentBot.id)}${currentBot.username ? " • " + renderTelegramEmojis(currentBot.username) : ""}`;
+        document.getElementById("detailBotName").innerHTML = renderTelegramEmojis(name);
+        renderBotUsernameRow();
         closeModal("editBotModal");
         renderBotsList();
-        showDialog("Saved", "Bot changes saved and webhook synced.");
+        showDialog("Saved", currentBot.username ? `Bot saved! Username detected: ${currentBot.username}` : "Bot changes saved.");
       }
     }
 
@@ -859,7 +946,7 @@
       updateCommandsCount();
       const container = document.getElementById("commandsListContainer");
       const cmds = (currentBot.commands || []).filter(c =>
-        c.command.toLowerCase().includes(searchQuery.toLowerCase())
+        String(c.command || "").toLowerCase().includes(searchQuery.toLowerCase())
       );
 
       if (cmds.length === 0) {
@@ -875,8 +962,8 @@
             </svg>
           </div>
           <div style="flex:1; min-width:0;">
-            <div class="bot-name">${escapeHtml(cmd.command)}</div>
-            ${cmd.answer ? `<div class="bot-status">${escapeHtml(cmd.answer)}</div>` : ""}
+            <div class="bot-name">${renderTelegramEmojis(cmd.command)}</div>
+            ${cmd.answer ? `<div class="bot-status">${renderTelegramEmojis(cmd.answer)}</div>` : ""}
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2">
             <polyline points="9 18 15 12 9 6"/>
@@ -939,7 +1026,7 @@
         Object.assign(currentCommand, payload);
         await syncCommandsToBackend();
         closeModal("commandMetaModal");
-        document.getElementById("editorCmdTitle").innerText = currentCommand.command;
+        document.getElementById("editorCmdTitle").innerHTML = renderTelegramEmojis(currentCommand.command);
       } else {
         const newCmd = {
           id: "cmd_" + Date.now(),
@@ -963,8 +1050,8 @@
       hideAllViews();
       document.getElementById("viewCommandEditor").style.display = "block";
       document.getElementById("backBtn").style.display = "inline-flex";
-      document.getElementById("headerTitle").innerText = currentCommand.command;
-      document.getElementById("editorCmdTitle").innerText = currentCommand.command;
+      document.getElementById("headerTitle").innerHTML = renderTelegramEmojis(currentCommand.command);
+      document.getElementById("editorCmdTitle").innerHTML = renderTelegramEmojis(currentCommand.command);
       document.getElementById("commandCodeArea").value = currentCommand.code || "";
     }
 
@@ -1010,8 +1097,8 @@
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid var(--border-color);">
             <div style="min-width:0;">
-              <div style="font-weight:700; font-size:14px;">${lib.name}</div>
-              <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">${lib.desc}</div>
+              <div style="font-weight:700; font-size:14px;">${renderTelegramEmojis(lib.name)}</div>
+              <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">${renderTelegramEmojis(lib.desc)}</div>
             </div>
             <button class="btn ${isInstalled ? 'btn-secondary' : 'btn-primary'}" style="width:auto; padding:8px 14px; font-size:12px; flex-shrink:0;" onclick="toggleInstallLib('${lib.id}')">
               ${isInstalled ? "Installed" : "Install"}
@@ -1133,7 +1220,7 @@
       const dict = I18N[lang] || I18N.en;
       document.querySelectorAll("[data-i18n]").forEach(el => {
         const key = el.getAttribute("data-i18n");
-        if (dict[key]) el.innerText = dict[key];
+        if (dict[key]) el.innerHTML = renderTelegramEmojis(dict[key]);
       });
       const map = {
         en: "English (en)",
@@ -1142,7 +1229,7 @@
         es: "Español (es)"
       };
       const lbl = document.getElementById("selectedLangLabel");
-      if (lbl) lbl.innerText = map[lang] || "English (en)";
+      if (lbl) lbl.innerHTML = renderTelegramEmojis(map[lang] || "English (en)");
       if (save) localStorage.setItem("ms_lang", lang);
     }
 
@@ -1150,14 +1237,6 @@
       const key = session?.loginKey || "";
       localStorage.removeItem("ms_session");
       window.location.href = `/logout?key=${encodeURIComponent(key)}`;
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
     }
 
     initApp();
