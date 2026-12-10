@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Up — MS BOTS CREATOR</title>
+  <link rel="stylesheet" href="app.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="brand-logo">MS</div>
+        <div class="brand-title">MS BOTS CREATOR</div>
+        <div class="brand-sub" id="stepSubtitle">Create your developer account</div>
+      </div>
+
+      <!-- STEP 1: FORM -->
+      <div id="stepForm">
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" id="email" class="form-input" placeholder="you@gmail.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="password" class="form-input" placeholder="Enter password" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirm Password</label>
+          <input type="password" id="confirmPassword" class="form-input" placeholder="Confirm password" />
+        </div>
+        <button class="btn btn-primary" id="nextBtn" onclick="sendSignUpOTP()">Next</button>
+        <div class="auth-links">
+          <span>Already have an account?</span>
+          <a href="sign-in.html">Sign In</a>
+        </div>
+      </div>
+
+      <!-- STEP 2: BINANCE STYLE AUTO-VERIFY OTP -->
+      <div id="stepOtp" style="display:none;">
+        <p style="font-size:13px; color:var(--text-secondary); text-align:center;">
+          Enter the 6-digit verification code sent to <b id="sentEmailText" style="color:var(--text-primary);"></b>
+        </p>
+        <div class="otp-container" id="otpInputs">
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" />
+        </div>
+        <div style="text-align:center; font-size:12px; color:var(--text-secondary);">
+          Code verifies automatically once all 6 digits are entered.
+        </div>
+        <button class="btn btn-secondary" style="margin-top:16px;" onclick="backToForm()">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Alert Dialog -->
+  <div class="custom-dialog-overlay" id="customDialog">
+    <div class="custom-dialog-box">
+      <div class="custom-dialog-title" id="dialogTitle">Alert</div>
+      <div class="custom-dialog-msg" id="dialogMsg"></div>
+      <button class="btn btn-primary" id="dialogOkBtn">Okay</button>
+    </div>
+  </div>
+
+  <script>
+    let generatedOTP = "";
+    let pendingUser = {};
+
+    if (window.MS_CONFIG?.EMAILJS?.PUBLIC_KEY && !window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
+      emailjs.init({ publicKey: window.MS_CONFIG.EMAILJS.PUBLIC_KEY });
+    }
+
+    function showDialog(title, msg, onOk) {
+      document.getElementById("dialogTitle").innerText = title;
+      document.getElementById("dialogMsg").innerText = msg;
+      const overlay = document.getElementById("customDialog");
+      overlay.classList.add("active");
+      const btn = document.getElementById("dialogOkBtn");
+      btn.onclick = () => {
+        overlay.classList.remove("active");
+        if (typeof onOk === "function") onOk();
+      };
+    }
+
+    async function sendSignUpOTP() {
+      const email = document.getElementById("email").value.trim().toLowerCase();
+      const password = document.getElementById("password").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+
+      if (!email || !email.includes("@")) return showDialog("Alert", "Valid email address required.");
+      if (password.length < 6) return showDialog("Alert", "Password must be at least 6 characters.");
+      if (password !== confirmPassword) return showDialog("Alert", "Passwords do not match.");
+
+      const btn = document.getElementById("nextBtn");
+      btn.disabled = true;
+      btn.innerText = "Sending OTP...";
+
+      generatedOTP = String(Math.floor(100000 + Math.random() * 900000));
+      pendingUser = { email, password };
+
+      try {
+        if (window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
+          // Fallback preview if EmailJS keys not yet pasted
+          console.log("Demo OTP (Configure EmailJS in config.js):", generatedOTP);
+          showDialog("EmailJS Setup Note", "Configure your EmailJS keys in config.js. Demo OTP: " + generatedOTP);
+        } else {
+          await emailjs.send(
+            window.MS_CONFIG.EMAILJS.SERVICE_ID,
+            window.MS_CONFIG.EMAILJS.TEMPLATE_ID,
+            {
+              to_email: email,
+              otp_code: generatedOTP,
+              purpose: "Account Registration"
+            }
+          );
+        }
+
+        document.getElementById("sentEmailText").innerText = email;
+        document.getElementById("stepForm").style.display = "none";
+        document.getElementById("stepOtp").style.display = "block";
+        document.getElementById("stepSubtitle").innerText = "OTP Verification";
+        const boxes = document.querySelectorAll(".otp-box");
+        boxes.forEach(b => { b.value = ""; b.classList.remove("verified", "error"); });
+        boxes[0].focus();
+      } catch (err) {
+        showDialog("Error", "Failed to send OTP email: " + (err?.text || err?.message || "Check EmailJS config"));
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Next";
+      }
+    }
+
+    function backToForm() {
+      document.getElementById("stepOtp").style.display = "none";
+      document.getElementById("stepForm").style.display = "block";
+      document.getElementById("stepSubtitle").innerText = "Create your developer account";
+    }
+
+    // Auto-verify OTP logic (Binance-style)
+    const otpBoxes = Array.from(document.querySelectorAll(".otp-box"));
+    otpBoxes.forEach((box, idx) => {
+      box.addEventListener("input", async (e) => {
+        const val = e.target.value.replace(/\D/g, "");
+        e.target.value = val.slice(-1);
+        otpBoxes.forEach(b => b.classList.remove("error"));
+
+        if (e.target.value && idx < otpBoxes.length - 1) {
+          otpBoxes[idx + 1].focus();
+        }
+
+        const entered = otpBoxes.map(b => b.value).join("");
+        if (entered.length === 6) {
+          if (entered === generatedOTP) {
+            otpBoxes.forEach(b => b.classList.add("verified"));
+            try {
+              const res = await fetch("/api/auth?action=signup", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(pendingUser)
+              });
+              const data = await res.json();
+              if (!data.ok) {
+                otpBoxes.forEach(b => b.classList.remove("verified"));
+                return showDialog("Alert", data.error || "Sign up failed.");
+              }
+              localStorage.setItem("ms_session", JSON.stringify(data.session));
+              showDialog("Alert", "OTP verified", () => {
+                window.location.href = "dashboard.html";
+              });
+            } catch (err) {
+              showDialog("Error", "Server error while creating account.");
+            }
+          } else {
+            otpBoxes.forEach(b => b.classList.add("error"));
+          }
+        }
+      });
+
+      box.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !box.value && idx > 0) {
+          otpBoxes[idx - 1].focus();
+        }
+      });
+
+      box.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const pasteData = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+        pasteData.split("").forEach((ch, i) => {
+          if (otpBoxes[i]) otpBoxes[i].value = ch;
+        });
+        if (pasteData.length > 0) {
+          otpBoxes[Math.min(pasteData.length - 1, 5)].dispatchEvent(new Event("input"));
+        }
+      });
+    });
+  </script>
+</body>
+</html>
