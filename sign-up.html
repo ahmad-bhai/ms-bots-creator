@@ -2,20 +2,21 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#171f2e" />
   <title>Sign Up — MS BOTS CREATOR</title>
-  <link rel="manifest" href="manifest.json" />
-<link rel="icon" type="image/png" href="logo.png" />
-<link rel="apple-touch-icon" href="logo.png" />
-  <link rel="stylesheet" href="app.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <link rel="stylesheet" href="/app.css" />
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-  <script src="config.js"></script>
+  <script src="/config.js"></script>
 </head>
 <body>
   <div class="auth-wrapper">
     <div class="auth-card">
       <div class="brand-header">
-        <div class="brand-logo">MS</div>
+        <img src="/logo.png" alt="MS Bots Creator Logo" class="brand-logo-img" style="width:52px;height:52px;border-radius:14px;object-fit:cover;margin:0 auto 8px;display:block;" />
         <div class="brand-title">MS BOTS CREATOR</div>
         <div class="brand-sub" id="stepSubtitle">Create your developer account</div>
       </div>
@@ -24,20 +25,20 @@
       <div id="stepForm">
         <div class="form-group">
           <label class="form-label">Email Address</label>
-          <input type="email" id="email" class="form-input" placeholder="you@gmail.com" />
+          <input type="email" id="email" class="form-input" placeholder="you@gmail.com" autocomplete="email" />
         </div>
         <div class="form-group">
           <label class="form-label">Password</label>
-          <input type="password" id="password" class="form-input" placeholder="Enter password" />
+          <input type="password" id="password" class="form-input" placeholder="Enter password (min 6 chars)" autocomplete="new-password" />
         </div>
         <div class="form-group">
           <label class="form-label">Confirm Password</label>
-          <input type="password" id="confirmPassword" class="form-input" placeholder="Confirm password" />
+          <input type="password" id="confirmPassword" class="form-input" placeholder="Confirm password" autocomplete="new-password" />
         </div>
         <button class="btn btn-primary" id="nextBtn" onclick="sendSignUpOTP()">Next</button>
         <div class="auth-links">
           <span>Already have an account?</span>
-          <a href="sign-in.html">Sign In</a>
+          <a href="/sign-in">Sign In</a>
         </div>
       </div>
 
@@ -74,6 +75,10 @@
   <script>
     let generatedOTP = "";
     let pendingUser = {};
+    let isSubmittingSignup = false;
+
+    const savedTheme = localStorage.getItem("ms_theme") || "dark";
+    document.documentElement.setAttribute("data-theme", savedTheme);
 
     if (window.MS_CONFIG?.EMAILJS?.PUBLIC_KEY && !window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
       emailjs.init({ publicKey: window.MS_CONFIG.EMAILJS.PUBLIC_KEY });
@@ -106,10 +111,10 @@
 
       generatedOTP = String(Math.floor(100000 + Math.random() * 900000));
       pendingUser = { email, password };
+      isSubmittingSignup = false;
 
       try {
-        if (window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
-          // Fallback preview if EmailJS keys not yet pasted
+        if (!window.MS_CONFIG?.EMAILJS?.PUBLIC_KEY || window.MS_CONFIG.EMAILJS.PUBLIC_KEY.includes("YOUR_")) {
           console.log("Demo OTP (Configure EmailJS in config.js):", generatedOTP);
           showDialog("EmailJS Setup Note", "Configure your EmailJS keys in config.js. Demo OTP: " + generatedOTP);
         } else {
@@ -118,8 +123,12 @@
             window.MS_CONFIG.EMAILJS.TEMPLATE_ID,
             {
               to_email: email,
+              email: email,
+              otp: generatedOTP,
               otp_code: generatedOTP,
-              purpose: "Account Registration"
+              code: generatedOTP,
+              purpose: "Account Registration",
+              app_name: window.MS_CONFIG.APP_NAME || "MS BOTS CREATOR"
             }
           );
         }
@@ -140,12 +149,12 @@
     }
 
     function backToForm() {
+      isSubmittingSignup = false;
       document.getElementById("stepOtp").style.display = "none";
       document.getElementById("stepForm").style.display = "block";
       document.getElementById("stepSubtitle").innerText = "Create your developer account";
     }
 
-    // Auto-verify OTP logic (Binance-style)
     const otpBoxes = Array.from(document.querySelectorAll(".otp-box"));
     otpBoxes.forEach((box, idx) => {
       box.addEventListener("input", async (e) => {
@@ -158,8 +167,9 @@
         }
 
         const entered = otpBoxes.map(b => b.value).join("");
-        if (entered.length === 6) {
+        if (entered.length === 6 && !isSubmittingSignup) {
           if (entered === generatedOTP) {
+            isSubmittingSignup = true;
             otpBoxes.forEach(b => b.classList.add("verified"));
             try {
               const res = await fetch("/api/auth?action=signup", {
@@ -169,14 +179,29 @@
               });
               const data = await res.json();
               if (!data.ok) {
+                isSubmittingSignup = false;
                 otpBoxes.forEach(b => b.classList.remove("verified"));
                 return showDialog("Alert", data.error || "Sign up failed.");
               }
-              localStorage.setItem("ms_session", JSON.stringify(data.session));
+
+              const uid = data.userId || data.session?.userId || "";
+              const lkey = data.loginKey || data.session?.loginKey || "";
+              const uemail = data.email || data.session?.email || pendingUser.email || "";
+
+              if (uid) localStorage.setItem("ms_user_id", String(uid));
+              if (lkey) localStorage.setItem("ms_login_key", String(lkey));
+              if (uemail) localStorage.setItem("ms_user_email", String(uemail));
+              if (data.session) {
+                localStorage.setItem("ms_session", JSON.stringify(data.session));
+              } else if (uid && lkey) {
+                localStorage.setItem("ms_session", JSON.stringify({ userId: uid, loginKey: lkey, email: uemail }));
+              }
+
               showDialog("Alert", "OTP verified", () => {
-                window.location.href = "dashboard.html";
+                window.location.replace("/dashboard");
               });
             } catch (err) {
+              isSubmittingSignup = false;
               showDialog("Error", "Server error while creating account.");
             }
           } else {
