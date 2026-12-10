@@ -99,9 +99,11 @@
     }
     .auth-links {
       display: flex;
-      justify-content: space-between;
+      justify-content: center;
+      gap: 6px;
       margin-top: 16px;
       font-size: 13px;
+      color: #9aa7bc;
     }
     .auth-links a {
       color: #c54fda;
@@ -123,29 +125,32 @@
     <form onsubmit="submitLogin(event)">
       <div class="form-group">
         <label class="form-label">Email Address</label>
-        <input type="email" id="loginEmail" class="form-input" placeholder="you@example.com" required />
+        <input type="email" id="loginEmail" class="form-input" placeholder="you@example.com" autocomplete="email" required />
       </div>
 
       <div class="form-group">
         <label class="form-label">Password</label>
-        <input type="password" id="loginPassword" class="form-input" placeholder="Enter your password" required />
+        <input type="password" id="loginPassword" class="form-input" placeholder="Enter your password" autocomplete="current-password" required />
       </div>
 
       <div class="form-group" id="otpGroup" style="display:none;">
         <label class="form-label">Email OTP Code (Sent every 3 hours)</label>
-        <input type="text" id="loginOtp" class="form-input" placeholder="6-digit OTP code" maxlength="6" />
+        <input type="text" id="loginOtp" class="form-input" placeholder="6-digit OTP code" maxlength="6" inputmode="numeric" />
       </div>
 
       <button type="submit" id="loginSubmitBtn" class="btn-primary">Sign In</button>
     </form>
 
     <div class="auth-links">
+      <span>New to MS Bots Creator?</span>
       <a href="/sign-up">Create Account</a>
-      <a href="/admin">Admin Panel</a>
     </div>
   </div>
 
   <script>
+    const savedTheme = localStorage.getItem("ms_theme") || "dark";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+
     function showNotice(text) {
       const el = document.getElementById("authNotice");
       el.innerText = text;
@@ -154,7 +159,7 @@
 
     async function submitLogin(e) {
       e.preventDefault();
-      const email = document.getElementById("loginEmail").value.trim();
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
       const password = document.getElementById("loginPassword").value;
       const otp = document.getElementById("loginOtp").value.trim();
       const btn = document.getElementById("loginSubmitBtn");
@@ -183,10 +188,15 @@
           return;
         }
 
-        if (data.userId && data.loginKey) {
-          localStorage.setItem("ms_user_id", String(data.userId));
-          localStorage.setItem("ms_login_key", String(data.loginKey));
-          localStorage.setItem("ms_user_email", String(data.email || email));
+        const uid = data.userId || data.session?.userId || "";
+        const lkey = data.loginKey || data.session?.loginKey || "";
+        const uemail = data.email || data.session?.email || email;
+
+        if (uid && lkey) {
+          localStorage.setItem("ms_user_id", String(uid));
+          localStorage.setItem("ms_login_key", String(lkey));
+          localStorage.setItem("ms_user_email", String(uemail));
+          localStorage.setItem("ms_session", JSON.stringify({ userId: uid, loginKey: lkey, email: uemail }));
           window.location.replace("/dashboard");
         } else {
           showNotice("Session missing in server response.");
