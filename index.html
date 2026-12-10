@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="refresh" content="0; url=sign-in.html" />
+  <title>MS BOTS CREATOR</title>
+</head>
+<body>
+  <script>
+    const s = localStorage.getItem("ms_session");
+    window.location.href = s ? "dashboard.html" : "sign-in.html";
+  </script>
+</body>
+</html>
