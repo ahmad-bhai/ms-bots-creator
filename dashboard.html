@@ -37,7 +37,7 @@
       justify-content: space-between;
       align-items: center;
       padding: 12px 16px;
-      background: rgba(23, 31, 46, 0.9);
+      background: rgba(23, 31, 46, 0.92);
       backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -468,7 +468,6 @@
     </div>
   </main>
 
-  <!-- Create Bot Modal -->
   <div class="modal-backdrop" id="createBotModal">
     <div class="modal-card">
       <div class="modal-title">Create New Bot</div>
@@ -488,7 +487,6 @@
     </div>
   </div>
 
-  <!-- Bot Token & Status Modal -->
   <div class="modal-backdrop" id="botSettingsModal">
     <div class="modal-card">
       <div class="modal-title">Bot Token & Activation</div>
@@ -516,7 +514,6 @@
     </div>
   </div>
 
-  <!-- Custom Modal Dialog (replaces browser alert/confirm) -->
   <div class="modal-backdrop" id="customDialogModal">
     <div class="modal-card">
       <div class="modal-title" id="customDialogTitle">Notice</div>
@@ -530,7 +527,7 @@
     const sessionLoginKey = localStorage.getItem("ms_login_key") || "";
     const sessionEmail = localStorage.getItem("ms_user_email") || "";
 
-    if (!sessionUserId || !sessionLoginKey) {
+    if (!sessionUserId) {
       window.location.replace("/sign-in");
     }
 
@@ -638,7 +635,7 @@
           botsList = data.bots;
         }
       } catch (_) {
-        showDialog("Connection Error", "Could not load bots from server.");
+        // Keep current session active on transient network errors
       }
       updateCountsAndRender();
     }
@@ -1031,9 +1028,17 @@
     }
 
     function logoutUser() {
+      const uid = sessionUserId;
       localStorage.removeItem("ms_user_id");
       localStorage.removeItem("ms_login_key");
       localStorage.removeItem("ms_user_email");
+      if (uid) {
+        fetch("/api/auth?action=logout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: uid })
+        }).catch(() => null);
+      }
       window.location.replace("/sign-in");
     }
 
