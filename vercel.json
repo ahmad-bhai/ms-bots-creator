@@ -3,9 +3,6 @@
   "trailingSlash": false,
   "rewrites": [
     { "source": "/logout", "destination": "/api/auth?action=logout" },
-    { "source": "/api/auth", "destination": "/api/auth.js" },
-    { "source": "/api/bots", "destination": "/api/bots.js" },
-    { "source": "/api/webhook/:botId", "destination": "/api/webhook.js?botId=:botId" },
-    { "source": "/api/webhook/(.*)", "destination": "/api/webhook.js?botId=$1" }
+    { "source": "/api/webhook/:botId", "destination": "/api/webhook?botId=:botId" }
   ]
 }
