@@ -93,7 +93,29 @@
       </div>
     </div>
   </div>
+  <script>
+    const MS_EMOJI_ENDPOINT = "https://magic-scripts-online.vercel.app/heart";
 
+async function renderTelegramEmojis(text) {
+  const raw = String(text ?? "");
+  if (!raw) return "";
+  try {
+    const res = await fetch(`${MS_EMOJI_ENDPOINT}?text=${encodeURIComponent(raw)}`);
+    if (res.ok) {
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        const j = await res.json();
+        if (j && (j.html || j.result || j.text)) return j.html || j.result || j.text;
+      } else {
+        const t = await res.text();
+        if (t) return t;
+      }
+    }
+  } catch (_) {}
+  return escapeHtml(raw);
+}
+
+  </script>
   <script>
     let adminToken = sessionStorage.getItem("ms_admin_token") || "";
     let adminUsers = [];
