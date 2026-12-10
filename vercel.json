@@ -1,8 +1,11 @@
 {
+  "cleanUrls": true,
+  "trailingSlash": false,
   "rewrites": [
     { "source": "/logout", "destination": "/api/auth?action=logout" },
     { "source": "/api/auth", "destination": "/api/auth.js" },
     { "source": "/api/bots", "destination": "/api/bots.js" },
+    { "source": "/api/admin", "destination": "/api/admin.js" },
     { "source": "/api/webhook/(.*)", "destination": "/api/webhook.js?botId=$1" }
   ]
 }
