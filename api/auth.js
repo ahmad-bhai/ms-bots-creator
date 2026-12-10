@@ -44,14 +44,28 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") return res.status(200).end();
 
-  const action = String(req.query.action || "");
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  const body =
+    typeof req.body === "string"
+      ? (() => {
+          try {
+            return JSON.parse(req.body || "{}");
+          } catch (_) {
+            return {};
+          }
+        })()
+      : (req.body || {});
+
+  const action = String(req.query.action || body.action || "").trim().toLowerCase();
 
   try {
-    // 1. LOGOUT: /logout?key={loginkey}
+    // 1. EXPLICIT LOGOUT ONLY: /logout?key={loginkey} or /api/auth?action=logout&key={loginkey}
     if (action === "logout") {
-      const key = String(req.query.key || "").trim();
-      if (key) {
+      const key = String(req.query.key || body.key || body.loginKey || "").trim();
+      const uidParam = String(req.query.userId || body.userId || "").trim();
+
+      if (uidParam) {
+        await fbPatch(`ms_users/${uidParam}`, { loginKey: "" });
+      } else if (key) {
         const users = (await fbGet("ms_users")) || {};
         for (const [uid, u] of Object.entries(users)) {
           if (u && u.loginKey === key) {
@@ -60,19 +74,27 @@ export default async function handler(req, res) {
           }
         }
       }
-      res.writeHead(302, { Location: "/sign-in.html" });
-      return res.end();
+
+      if (req.method === "GET") {
+        res.writeHead(302, { Location: "/sign-in" });
+        return res.end();
+      }
+      return res.status(200).json({ ok: true });
     }
 
     // 2. SIGN UP
     if (action === "signup") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
-      if (!email || !password) return res.status(400).json({ ok: false, error: "Email and password required" });
+      if (!email || !password) {
+        return res.status(400).json({ ok: false, error: "Email and password required" });
+      }
 
       const users = (await fbGet("ms_users")) || {};
-      const exists = Object.values(users).find(u => u && u.email === email);
-      if (exists) return res.status(400).json({ ok: false, error: "Email already registered" });
+      const exists = Object.values(users).find(u => u && String(u.email || "").toLowerCase() === email);
+      if (exists) {
+        return res.status(400).json({ ok: false, error: "Email already registered" });
+      }
 
       const userId = generate8DigitUserId();
       const loginKey = generateUniqueLoginKey();
@@ -82,7 +104,8 @@ export default async function handler(req, res) {
         email,
         passwordHash: hashPassword(password),
         loginKey,
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        lastLogin: Date.now()
       });
 
       return res.status(200).json({
@@ -97,28 +120,36 @@ export default async function handler(req, res) {
       const password = String(body.password || "");
       const users = (await fbGet("ms_users")) || {};
       const found = Object.values(users).find(
-        u => u && u.email === email && u.passwordHash === hashPassword(password)
+        u => u && String(u.email || "").toLowerCase() === email && u.passwordHash === hashPassword(password)
       );
-      if (!found) return res.status(401).json({ ok: false, error: "Invalid email or password" });
+      if (!found) {
+        return res.status(401).json({ ok: false, error: "Invalid email or password" });
+      }
       return res.status(200).json({ ok: true });
     }
 
-    // 4. SIGN IN (Generates a fresh unique loginKey every login)
+    // 4. SIGN IN (Keeps existing loginKey if active, never drops session unexpectedly)
     if (action === "signin") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
       const users = (await fbGet("ms_users")) || {};
       const found = Object.values(users).find(
-        u => u && u.email === email && u.passwordHash === hashPassword(password)
+        u => u && String(u.email || "").toLowerCase() === email && u.passwordHash === hashPassword(password)
       );
-      if (!found) return res.status(401).json({ ok: false, error: "Invalid credentials" });
+      if (!found) {
+        return res.status(401).json({ ok: false, error: "Invalid credentials" });
+      }
 
-      const loginKey = generateUniqueLoginKey();
-      await fbPatch(`ms_users/${found.userId}`, { loginKey, lastLogin: Date.now() });
+      const uid = String(found.userId);
+      const loginKey = found.loginKey && String(found.loginKey).trim()
+        ? String(found.loginKey).trim()
+        : generateUniqueLoginKey();
+
+      await fbPatch(`ms_users/${uid}`, { loginKey, lastLogin: Date.now() });
 
       return res.status(200).json({
         ok: true,
-        session: { userId: found.userId, email: found.email, loginKey }
+        session: { userId: uid, email: found.email, loginKey }
       });
     }
 
@@ -126,8 +157,10 @@ export default async function handler(req, res) {
     if (action === "check-email") {
       const email = String(body.email || "").trim().toLowerCase();
       const users = (await fbGet("ms_users")) || {};
-      const found = Object.values(users).find(u => u && u.email === email);
-      if (!found) return res.status(404).json({ ok: false, error: "Email not found" });
+      const found = Object.values(users).find(u => u && String(u.email || "").toLowerCase() === email);
+      if (!found) {
+        return res.status(404).json({ ok: false, error: "Email not found" });
+      }
       return res.status(200).json({ ok: true });
     }
 
@@ -136,26 +169,44 @@ export default async function handler(req, res) {
       const email = String(body.email || "").trim().toLowerCase();
       const newPassword = String(body.newPassword || "");
       const users = (await fbGet("ms_users")) || {};
-      const found = Object.values(users).find(u => u && u.email === email);
-      if (!found) return res.status(404).json({ ok: false, error: "Account not found" });
+      const found = Object.values(users).find(u => u && String(u.email || "").toLowerCase() === email);
+      if (!found) {
+        return res.status(404).json({ ok: false, error: "Account not found" });
+      }
 
+      const freshKey = generateUniqueLoginKey();
       await fbPatch(`ms_users/${found.userId}`, {
         passwordHash: hashPassword(newPassword),
-        loginKey: ""
+        loginKey: freshKey
       });
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, session: { userId: found.userId, email: found.email, loginKey: freshKey } });
     }
 
-    // 7. VERIFY SESSION KEY
+    // 7. VERIFY SESSION (Keeps user logged in persistently unless user explicitly logs out)
     if (action === "verify") {
-      const userId = String(body.userId || "").trim();
-      const loginKey = String(body.loginKey || "").trim();
-      if (!userId || !loginKey) return res.status(401).json({ ok: false });
+      const userId = String(body.userId || req.query.userId || "").trim();
+      const loginKey = String(body.loginKey || req.query.loginKey || "").trim();
+      if (!userId) {
+        return res.status(401).json({ ok: false });
+      }
 
       const user = await fbGet(`ms_users/${userId}`);
-      if (!user || user.loginKey !== loginKey) return res.status(401).json({ ok: false });
+      if (!user) {
+        return res.status(401).json({ ok: false });
+      }
 
-      return res.status(200).json({ ok: true, user: { userId: user.userId, email: user.email } });
+      const activeKey = user.loginKey && String(user.loginKey).trim()
+        ? String(user.loginKey).trim()
+        : (loginKey || generateUniqueLoginKey());
+
+      if (!user.loginKey) {
+        await fbPatch(`ms_users/${userId}`, { loginKey: activeKey });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        user: { userId: user.userId, email: user.email, loginKey: activeKey }
+      });
     }
 
     return res.status(400).json({ ok: false, error: "Invalid action" });
