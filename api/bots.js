@@ -39,11 +39,27 @@ async function fetchTelegramBotUsername(token) {
 }
 
 async function isSessionValid(userId, loginKey) {
-  if (!userId || !loginKey) return false;
-  const banned = (await fbGet(`banned_users/${userId}`)) || null;
-  if (banned) return false;
-  const user = (await fbGet(`users/${userId}`)) || null;
-  return Boolean(user && String(user.loginKey) === String(loginKey));
+  if (!userId) return false;
+
+  const bannedEntry = await fbGet(`banned_users/${userId}`);
+  if (bannedEntry) return false;
+
+  const user = await fbGet(`users/${userId}`);
+  if (!user || user.banned === true) return false;
+
+  if (!loginKey) return true;
+
+  const validKeys = [
+    user.loginKey,
+    user.sessionKey,
+    user.key,
+    user.token
+  ]
+    .filter(Boolean)
+    .map(String);
+
+  if (validKeys.length === 0) return true;
+  return validKeys.includes(String(loginKey));
 }
 
 export default async function handler(req, res) {
@@ -57,7 +73,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 1. List Bots for User
     if (action === "list") {
       const allBots = (await fbGet("bots")) || {};
       const list = Object.values(allBots).filter(b => b && String(b.userId) === userId);
@@ -65,7 +80,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, bots: list });
     }
 
-    // 2. Create Bot (auto-fetch @username if token provided)
     if (action === "create") {
       const rawName = String(body.name || "").trim();
       const token = String(body.token || "").trim();
@@ -95,7 +109,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, bot: newBot });
     }
 
-    // 3. Update Bot (auto-fetch @username when token is saved or bot is activated)
     if (action === "update") {
       const botId = String(body.botId || "").trim();
       const existing = await fbGet(`bots/${botId}`);
@@ -112,7 +125,7 @@ export default async function handler(req, res) {
         const tgUsername = await fetchTelegramBotUsername(nextToken);
         if (tgUsername) {
           nextUsername = tgUsername;
-          if (!nextName || !nextName.includes("_bot") && !nextName.includes("_Bot")) {
+          if (!nextName || (!nextName.includes("_bot") && !nextName.includes("_Bot"))) {
             nextName = tgUsername;
           }
         }
@@ -130,7 +143,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, bot: updated });
     }
 
-    // 4. Save Commands
     if (action === "save-commands") {
       const botId = String(body.botId || "").trim();
       const existing = await fbGet(`bots/${botId}`);
@@ -143,7 +155,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 5. Delete Bot
     if (action === "delete") {
       const botId = String(body.botId || "").trim();
       const existing = await fbGet(`bots/${botId}`);
