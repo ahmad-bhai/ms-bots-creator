@@ -1,9 +1,13 @@
 const FIREBASE_BASE = "https://leaderboard-fa467-default-rtdb.firebaseio.com";
 const TELEGRAM_API_BASE = "https://api.telegram.org";
 
+function normalizePath(path) {
+  return String(path || "").replace(/^\/+|\/+$/g, "");
+}
+
 async function fbGet(path) {
   try {
-    const clean = String(path || "").replace(/^\/+|\/+$/g, "");
+    const clean = normalizePath(path);
     const res = await fetch(`${FIREBASE_BASE}/${clean}.json`, {
       method: "GET",
       headers: { Accept: "application/json" }
@@ -17,7 +21,7 @@ async function fbGet(path) {
 
 async function fbPut(path, data) {
   try {
-    const clean = String(path || "").replace(/^\/+|\/+$/g, "");
+    const clean = normalizePath(path);
     const res = await fetch(`${FIREBASE_BASE}/${clean}.json`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -31,7 +35,7 @@ async function fbPut(path, data) {
 
 async function fbPatch(path, data) {
   try {
-    const clean = String(path || "").replace(/^\/+|\/+$/g, "");
+    const clean = normalizePath(path);
     const res = await fetch(`${FIREBASE_BASE}/${clean}.json`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -45,7 +49,7 @@ async function fbPatch(path, data) {
 
 async function fbDelete(path) {
   try {
-    const clean = String(path || "").replace(/^\/+|\/+$/g, "");
+    const clean = normalizePath(path);
     const res = await fetch(`${FIREBASE_BASE}/${clean}.json`, {
       method: "DELETE"
     });
@@ -55,231 +59,259 @@ async function fbDelete(path) {
   }
 }
 
-async function appendSystemLog(action, detail = "", userId = "") {
+async function appendSystemLog(action, detail = "") {
   try {
     const existing = (await fbGet("admin_logs")) || [];
-    const arr = Array.isArray(existing) ? existing : Object.values(existing);
-    arr.push({
+    const logs = Array.isArray(existing) ? existing : Object.values(existing);
+    logs.push({
       id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
       time: new Date().toISOString(),
       action,
-      detail: userId ? `[User ${userId}] ${detail}` : detail
+      detail
     });
-    if (arr.length > 300) arr.splice(0, arr.length - 300);
-    await fbPut("admin_logs", arr);
-  } catch (_) {}
+    if (logs.length > 300) {
+      logs.splice(0, logs.length - 300);
+    }
+    await fbPut("admin_logs", logs);
+  } catch (_) {
+    // Ignore log failure
+  }
 }
 
 async function fetchTelegramBotInfo(token) {
   const cleanToken = String(token || "").trim();
-  if (!cleanToken) return null;
+  if (!cleanToken) return { ok: false, username: "", firstName: "", id: null };
+
   try {
     const res = await fetch(`${TELEGRAM_API_BASE}/bot${encodeURIComponent(cleanToken)}/getMe`);
     const data = await res.json();
-    if (data?.ok && data?.result) {
+    if (data && data.ok && data.result) {
+      const rawUsername = String(data.result.username || "").trim();
       return {
-        id: data.result.id || null,
+        ok: true,
+        username: rawUsername ? (rawUsername.startsWith("@") ? rawUsername : "@" + rawUsername) : "",
         firstName: data.result.first_name || "",
-        username: data.result.username ? "@" + String(data.result.username).trim() : ""
+        id: data.result.id || null
       };
     }
-    return null;
+    return { ok: false, username: "", firstName: "", id: null };
   } catch (_) {
-    return null;
+    return { ok: false, username: "", firstName: "", id: null };
+  }
+}
+
+async function registerTelegramWebhook(token, botId, req) {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken || !botId) return false;
+
+  const proto = req.headers["x-forwarded-proto"] || "https";
+  const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+  if (!host) return false;
+
+  const webhookUrl = `${proto}://${host}/api/webhook/${encodeURIComponent(botId)}`;
+  try {
+    const res = await fetch(`${TELEGRAM_API_BASE}/bot${encodeURIComponent(cleanToken)}/setWebhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: webhookUrl,
+        allowed_updates: [
+          "message",
+          "edited_message",
+          "channel_post",
+          "edited_channel_post",
+          "callback_query",
+          "inline_query",
+          "message_reaction",
+          "chat_join_request",
+          "chat_member",
+          "my_chat_member",
+          "pre_checkout_query"
+        ]
+      })
+    });
+    const data = await res.json();
+    return Boolean(data && data.ok);
+  } catch (_) {
+    return false;
   }
 }
 
 async function verifySessionUser(userId, loginKey) {
   const uid = String(userId || "").trim();
   const key = String(loginKey || "").trim();
-  if (!uid || !key) {
-    return { ok: false, error: "Invalid session credentials." };
-  }
+  if (!uid || !key) return { ok: false, reason: "Missing session credentials." };
 
   const user = await fbGet(`users/${uid}`);
-  if (!user) {
-    return { ok: false, error: "User account not found." };
-  }
-
-  if (user.banned) {
-    return { ok: false, banned: true, error: user.banReason || "Your account has been banned by admin." };
-  }
-
+  if (!user) return { ok: false, reason: "Account not found." };
+  if (user.banned) return { ok: false, reason: "Account is banned by admin." };
   if (!user.loginKey || String(user.loginKey) !== key) {
-    return { ok: false, error: "Session expired or logged out." };
+    return { ok: false, reason: "Session expired or logged out." };
   }
-
   return { ok: true, user };
 }
 
+function generateBotId() {
+  const digits = Math.floor(100000 + Math.random() * 900000);
+  return `ms_${digits}`;
+}
+
 export default async function handler(req, res) {
-  const action = String(req.query.action || req.body?.action || "").trim();
+  const method = String(req.method || "GET").toUpperCase();
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  const action = String(req.query.action || body.action || "").trim().toLowerCase();
 
-  const userId =
-    req.method === "GET"
-      ? String(req.query.userId || "").trim()
-      : String(req.body?.userId || "").trim();
+  const userId = String(req.query.userId || body.userId || "").trim();
+  const loginKey = String(req.query.loginKey || body.loginKey || "").trim();
 
-  const loginKey =
-    req.method === "GET"
-      ? String(req.query.loginKey || "").trim()
-      : String(req.body?.loginKey || "").trim();
-
-  const authCheck = await verifySessionUser(userId, loginKey);
-  if (!authCheck.ok) {
-    return res.status(401).json({
-      ok: false,
-      banned: Boolean(authCheck.banned),
-      error: authCheck.error
-    });
+  const auth = await verifySessionUser(userId, loginKey);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
   }
 
   try {
-    // 1. LIST BOTS FOR CURRENT USER
-    if (req.method === "GET" && action === "list") {
+    // 1. List user's bots
+    if (method === "GET" && (!action || action === "list")) {
       const allBots = (await fbGet("bots")) || {};
-      const list = Object.entries(allBots)
-        .map(([id, b]) => ({ ...b, id: b.id || id }))
-        .filter(b => String(b.userId) === userId)
-        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      const userBots = Object.entries(allBots)
+        .map(([key, b]) => ({ ...(b || {}), id: (b && b.id) || key }))
+        .filter(b => String(b.userId) === userId);
 
-      return res.status(200).json({ ok: true, bots: list });
+      // Auto-sync username for any bot that has a token but missing username
+      for (const botItem of userBots) {
+        if (botItem.token && !botItem.username) {
+          const info = await fetchTelegramBotInfo(botItem.token);
+          if (info.username) {
+            botItem.username = info.username;
+            await fbPatch(`bots/${botItem.id}`, { username: info.username });
+          }
+        }
+      }
+
+      return res.status(200).json({ ok: true, bots: userBots });
     }
 
-    // 2. CREATE NEW BOT
-    if (req.method === "POST" && action === "create") {
-      const name = String(req.body?.name || "").trim();
-      const token = String(req.body?.token || "").trim();
+    // 2. Create new bot
+    if (method === "POST" && action === "create") {
+      const name = String(body.name || "").trim();
+      const token = String(body.token || "").trim();
+      const status = body.status === "works" ? "works" : "stopped";
 
       if (!name) {
         return res.status(400).json({ ok: false, error: "Bot name is required." });
       }
 
-      let username = "";
+      const id = generateBotId();
+      let username = String(body.username || "").trim();
+
       if (token) {
         const info = await fetchTelegramBotInfo(token);
-        if (info?.username) username = info.username;
+        if (info.username) username = info.username;
+        if (status === "works") {
+          await registerTelegramWebhook(token, id, req);
+        }
       }
 
-      const botId = String(Math.floor(1000000 + Math.random() * 9000000));
       const newBot = {
-        id: botId,
+        id,
         userId,
         name,
         username,
         token,
-        status: token ? "works" : "stopped",
+        status,
         commands: [],
-        createdAt: Date.now(),
-        updatedAt: Date.now()
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
       };
 
-      await fbPut(`bots/${botId}`, newBot);
-      await appendSystemLog("BOT_CREATED", `Created bot "${name}" (${botId})${username ? " " + username : ""}`, userId);
+      await fbPut(`bots/${id}`, newBot);
+      await appendSystemLog("BOT_CREATED", `User ${userId} created bot "${name}" (${id})${username ? " " + username : ""}`);
 
       return res.status(200).json({ ok: true, bot: newBot });
     }
 
-    // 3. UPDATE BOT (Name, Token, Status, Auto-Fetch @username)
-    if (req.method === "POST" && action === "update") {
-      const botId = String(req.body?.botId || "").trim();
+    // 3. Update bot (name, token, status, commands) + auto username sync
+    if ((method === "POST" || method === "PUT" || method === "PATCH") && action === "update") {
+      const botId = String(body.botId || body.id || req.query.botId || "").trim();
       if (!botId) {
         return res.status(400).json({ ok: false, error: "botId is required." });
       }
 
-      const existing = await fbGet(`bots/${botId}`);
-      if (!existing || String(existing.userId) !== userId) {
+      const existingBot = await fbGet(`bots/${botId}`);
+      if (!existingBot) {
         return res.status(404).json({ ok: false, error: "Bot not found." });
       }
-
-      const nextName =
-        req.body?.name !== undefined ? String(req.body.name).trim() : existing.name;
-      const nextToken =
-        req.body?.token !== undefined ? String(req.body.token).trim() : (existing.token || "");
-      const nextStatus =
-        req.body?.status !== undefined ? String(req.body.status).trim() : (existing.status || "stopped");
-
-      if (!nextName) {
-        return res.status(400).json({ ok: false, error: "Bot name cannot be empty." });
+      if (String(existingBot.userId) !== userId) {
+        return res.status(403).json({ ok: false, error: "You do not own this bot." });
       }
 
-      let nextUsername = existing.username || "";
+      const nextName = body.name !== undefined ? String(body.name).trim() : existingBot.name;
+      const nextToken = body.token !== undefined ? String(body.token).trim() : String(existingBot.token || "").trim();
+      const nextStatus =
+        body.status !== undefined
+          ? (body.status === "works" ? "works" : "stopped")
+          : (existingBot.status === "works" ? "works" : "stopped");
+      const nextCommands = Array.isArray(body.commands) ? body.commands : (existingBot.commands || []);
+
+      let nextUsername = body.username !== undefined ? String(body.username).trim() : String(existingBot.username || "").trim();
+
       if (nextToken) {
         const info = await fetchTelegramBotInfo(nextToken);
-        if (info?.username) {
+        if (info.username) {
           nextUsername = info.username;
         }
-      } else {
-        nextUsername = "";
+        if (nextStatus === "works") {
+          await registerTelegramWebhook(nextToken, botId, req);
+        }
       }
 
-      const patchData = {
-        name: nextName,
+      const updatedFields = {
+        name: nextName || existingBot.name,
         token: nextToken,
         username: nextUsername,
         status: nextStatus,
-        updatedAt: Date.now()
+        commands: nextCommands,
+        updatedAt: new Date().toISOString()
       };
 
-      await fbPatch(`bots/${botId}`, patchData);
+      await fbPatch(`bots/${botId}`, updatedFields);
+      const fullBot = { ...existingBot, ...updatedFields, id: botId };
+
       await appendSystemLog(
         "BOT_UPDATED",
-        `Updated bot "${nextName}" (${botId}) -> status=${nextStatus}${nextUsername ? ", " + nextUsername : ""}`,
-        userId
+        `User ${userId} updated bot ${botId} (${fullBot.username || "no username"}, status=${fullBot.status})`
       );
 
-      return res.status(200).json({
-        ok: true,
-        bot: { ...existing, ...patchData }
-      });
+      return res.status(200).json({ ok: true, bot: fullBot });
     }
 
-    // 4. DELETE BOT
-    if (req.method === "POST" && action === "delete") {
-      const botId = String(req.body?.botId || "").trim();
+    // 4. Delete bot
+    if ((method === "DELETE" || method === "POST") && action === "delete") {
+      const botId = String(body.botId || body.id || req.query.botId || "").trim();
       if (!botId) {
         return res.status(400).json({ ok: false, error: "botId is required." });
       }
 
-      const existing = await fbGet(`bots/${botId}`);
-      if (!existing || String(existing.userId) !== userId) {
+      const existingBot = await fbGet(`bots/${botId}`);
+      if (!existingBot) {
         return res.status(404).json({ ok: false, error: "Bot not found." });
+      }
+      if (String(existingBot.userId) !== userId) {
+        return res.status(403).json({ ok: false, error: "You do not own this bot." });
       }
 
       await fbDelete(`bots/${botId}`);
       await fbDelete(`bot_props/${botId}`);
       await fbDelete(`bot_state/${botId}`);
       await fbDelete(`bot_schedule/${botId}`);
-      await appendSystemLog("BOT_DELETED", `Deleted bot "${existing.name}" (${botId})`, userId);
+      await appendSystemLog("BOT_DELETED", `User ${userId} deleted bot ${botId}`);
 
       return res.status(200).json({ ok: true });
     }
 
-    // 5. SAVE BOT COMMANDS
-    if (req.method === "POST" && action === "save-commands") {
-      const botId = String(req.body?.botId || "").trim();
-      const commands = Array.isArray(req.body?.commands) ? req.body.commands : [];
-
-      if (!botId) {
-        return res.status(400).json({ ok: false, error: "botId is required." });
-      }
-
-      const existing = await fbGet(`bots/${botId}`);
-      if (!existing || String(existing.userId) !== userId) {
-        return res.status(404).json({ ok: false, error: "Bot not found." });
-      }
-
-      await fbPatch(`bots/${botId}`, {
-        commands,
-        updatedAt: Date.now()
-      });
-
-      return res.status(200).json({ ok: true, count: commands.length });
-    }
-
     return res.status(400).json({ ok: false, error: "Unsupported bots action." });
   } catch (err) {
-    console.error("Bots API error:", err);
-    return res.status(500).json({ ok: false, error: "Server error while processing bots request." });
+    console.error("api/bots error:", err);
+    return res.status(500).json({ ok: false, error: "Failed to process bot request." });
   }
 }
