@@ -98,7 +98,7 @@ function resolveBotIdFromRequest(req) {
  * {error line, error word}
  * ============================================================================
  */
-function extractErrorLocation(err, code = "") {
+function extractErrorLocation(err, code = "", lineOffset = 0) {
   const lines = String(code || "").split(/\r?\n/);
   let lineNum = null;
   let colNum = null;
@@ -113,14 +113,14 @@ function extractErrorLocation(err, code = "") {
 
   for (const m of stackMatches) {
     if (m && m[1]) {
-      lineNum = Number(m[1]);
+      lineNum = Math.max(1, Number(m[1]) - lineOffset);
       if (m[2]) colNum = Number(m[2]);
       break;
     }
   }
 
   if (!lineNum && typeof err?.lineNumber === "number") {
-    lineNum = err.lineNumber;
+    lineNum = Math.max(1, err.lineNumber - lineOffset);
   }
 
   let errorWord = "";
@@ -179,8 +179,8 @@ function extractErrorLocation(err, code = "") {
   };
 }
 
-function formatBotErrorMessage(err, code = "") {
-  const loc = extractErrorLocation(err, code);
+function formatBotErrorMessage(err, code = "", lineOffset = 0) {
+  const loc = extractErrorLocation(err, code, lineOffset);
   return `MS Bots Creator Error\n{${loc.line}, ${loc.word}}`;
 }
 
@@ -299,6 +299,17 @@ function parseCsvTable(csvText) {
     });
     return obj;
   });
+}
+
+function parseAdminIdList(bot = {}) {
+  const raw = bot.adminIds ?? bot.adminId ?? bot.admins ?? "";
+  if (Array.isArray(raw)) {
+    return raw.map(v => String(v).trim()).filter(Boolean);
+  }
+  return String(raw || "")
+    .split(/[\s,;|]+/)
+    .map(v => v.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -899,6 +910,7 @@ export default async function handler(req, res) {
   let activeToken = "";
   let activeChatId = null;
   let activeCode = "";
+  let activeLineOffset = 0;
 
   try {
     const bot = await fbGet(`bots/${botId}`);
@@ -937,7 +949,7 @@ export default async function handler(req, res) {
       ? String(update.inline_query?.query || "")
       : String(msg?.text || msg?.caption || "");
 
-    const tgUser =
+    const rawTgUser =
       update.callback_query?.from ||
       update.message_reaction?.user ||
       update.chat_join_request?.from ||
@@ -955,12 +967,29 @@ export default async function handler(req, res) {
       update.my_chat_member?.chat ||
       {};
 
-    const chatId = rawChat.id || tgUser.id;
+    const chatId = rawChat.id || rawTgUser.id;
     activeChatId = chatId;
 
     if (!chatId) {
       return res.status(200).send("OK");
     }
+
+    const adminIds = parseAdminIdList(bot);
+    const currentUserIdStr = String(rawTgUser.id || chatId || "").trim();
+    const isBotAdmin = adminIds.includes(currentUserIdStr);
+
+    // Full Bots.Business compatible user object (no undefined fields)
+    const tgUser = {
+      ...rawTgUser,
+      id: rawTgUser.id || chatId,
+      telegramid: rawTgUser.id || chatId,
+      first_name: rawTgUser.first_name || "",
+      last_name: rawTgUser.last_name || "",
+      username: rawTgUser.username || "",
+      language_code: rawTgUser.language_code || "en",
+      isAdmin: isBotAdmin,
+      is_admin: isBotAdmin
+    };
 
     const chatObj = {
       ...rawChat,
@@ -989,6 +1018,41 @@ export default async function handler(req, res) {
 
     let matched = null;
     let params = "";
+
+    const findExactOrAliasCommand = (inputStr) => {
+      const trimmed = String(inputStr || "").trim();
+      if (!trimmed) return null;
+      const lowerFull = trimmed.toLowerCase();
+      const firstToken = trimmed.split(/\s+/)[0].toLowerCase();
+
+      // 1. Exact full match first (e.g. "Home 🏠" or "/main_menu")
+      let found = commands.find(c => {
+        const main = String(c.command || "").trim().toLowerCase();
+        const aliases = String(c.aliases || "")
+          .split(",")
+          .map(a => a.trim().toLowerCase())
+          .filter(Boolean);
+        return main === lowerFull || aliases.includes(lowerFull);
+      });
+      if (found) {
+        return { cmd: found, extractedParams: "" };
+      }
+
+      // 2. First-token match (e.g. "/start ref_123" or "Order 50")
+      found = commands.find(c => {
+        const main = String(c.command || "").trim().toLowerCase();
+        const aliases = String(c.aliases || "")
+          .split(",")
+          .map(a => a.trim().toLowerCase())
+          .filter(Boolean);
+        return main === firstToken || aliases.includes(firstToken);
+      });
+      if (found) {
+        return { cmd: found, extractedParams: trimmed.slice(firstToken.length).trim() };
+      }
+
+      return null;
+    };
 
     if (isPreCheckout) {
       matched =
@@ -1022,30 +1086,28 @@ export default async function handler(req, res) {
     }
 
     if (!matched && userState.waitingCommand && !text.startsWith("/")) {
-      matched = commands.find(
-        c => String(c.command || "").toLowerCase() === String(userState.waitingCommand).toLowerCase()
-      );
-      params = text.trim();
-      userState.waitingCommand = null;
+      const explicitMatch = findExactOrAliasCommand(text);
+      if (explicitMatch) {
+        userState.waitingCommand = null;
+        matched = explicitMatch.cmd;
+        params = explicitMatch.extractedParams;
+      } else {
+        matched = commands.find(
+          c => String(c.command || "").trim().toLowerCase() === String(userState.waitingCommand).trim().toLowerCase()
+        );
+        params = text.trim();
+        userState.waitingCommand = null;
+      }
     }
 
     if (!matched && text) {
-      const trimmed = text.trim();
-      const baseCmd = trimmed.split(/\s+/)[0].toLowerCase();
-      params = trimmed.slice(baseCmd.length).trim();
-
-      matched = commands.find(c => {
-        const main = String(c.command || "").trim().toLowerCase();
-        const aliases = String(c.aliases || "")
-          .split(",")
-          .map(a => a.trim().toLowerCase())
-          .filter(Boolean);
-        return main === baseCmd || aliases.includes(baseCmd) || main === trimmed.toLowerCase();
-      });
-
-      if (!matched) {
+      const direct = findExactOrAliasCommand(text);
+      if (direct) {
+        matched = direct.cmd;
+        params = direct.extractedParams;
+      } else {
         matched = commands.find(c => String(c.command || "").trim() === "*");
-        if (matched) params = trimmed;
+        if (matched) params = text.trim();
       }
     }
 
@@ -1054,6 +1116,10 @@ export default async function handler(req, res) {
     }
 
     activeCode = String(matched.code || "");
+
+    if (matched.adminOnly && !isBotAdmin) {
+      return res.status(200).send("Admin only");
+    }
 
     if (matched.groupOnly && String(matched.groupOnly).trim() !== "") {
       const isGroup = rawChat.type === "group" || rawChat.type === "supergroup";
@@ -1128,11 +1194,11 @@ export default async function handler(req, res) {
           const resp = await fetch(String(opts.url), fetchOpts);
           const bodyText = await resp.text();
           if (typeof opts.onSuccess === "function") {
-            opts.onSuccess(bodyText, resp.status);
+            await opts.onSuccess(bodyText, resp.status);
           }
         } catch (e) {
           if (typeof opts.onError === "function") {
-            opts.onError(e?.message || "HTTP Request Failed");
+            await opts.onError(e?.message || "HTTP Request Failed");
           }
         }
       })();
@@ -1158,7 +1224,7 @@ export default async function handler(req, res) {
 
     let libsInstance = null;
 
-    const executeCommandSandbox = (cmdObj, cmdParams, customOptions = {}) => {
+    const executeCommandSandbox = async (cmdObj, cmdParams, customOptions = {}) => {
       if (!cmdObj) return;
       activeCode = String(cmdObj.code || "");
 
@@ -1170,9 +1236,13 @@ export default async function handler(req, res) {
         params: cmdParams,
         command: cmdObj,
         options: customOptions,
+        adminIds,
+        isAdmin: isBotAdmin,
         libs: libsInstance,
         random: randomHelper,
         Bot: {
+          adminIds,
+          isAdmin: (checkId = tgUser.id) => adminIds.includes(String(checkId).trim()),
           sendMessage: (replyText, extra = {}) => {
             const replyMarkup =
               extra.reply_markup !== undefined
@@ -1191,6 +1261,14 @@ export default async function handler(req, res) {
               text: String(replyText ?? ""),
               parse_mode: extra.parse_mode || "Markdown",
               ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+              ...extra
+            });
+          },
+          sendMessageToChatWithId: (targetChatId, replyText, extra = {}) => {
+            return callTelegram("sendMessage", {
+              chat_id: targetChatId,
+              text: String(replyText ?? ""),
+              parse_mode: extra.parse_mode || "Markdown",
               ...extra
             });
           },
@@ -1246,17 +1324,15 @@ export default async function handler(req, res) {
               message_id: messageId
             });
           },
-          runCommand: (targetCmd, nextParams = "", nextOpts = {}) => {
+          runCommand: async (targetCmd, nextParams = "", nextOpts = {}) => {
             const rawTarget = String(targetCmd || "").trim();
             if (!rawTarget) return;
-            const cleanTarget = rawTarget.split(/\s+/)[0].toLowerCase();
-            const inlineParams = rawTarget.slice(cleanTarget.length).trim() || nextParams;
-            const nextCmdObj = commands.find(c => String(c.command || "").trim().toLowerCase() === cleanTarget);
-            if (nextCmdObj) {
-              executeCommandSandbox(nextCmdObj, inlineParams, nextOpts);
+            const resolved = findExactOrAliasCommand(rawTarget);
+            if (resolved?.cmd) {
+              await executeCommandSandbox(resolved.cmd, resolved.extractedParams || nextParams, nextOpts);
             }
           },
-          run: (opts = {}) => {
+          run: async (opts = {}) => {
             if (!opts || !opts.command) return;
             const cleanTarget = String(opts.command).trim().toLowerCase();
             const nextCmdObj = commands.find(c => String(c.command || "").trim().toLowerCase() === cleanTarget);
@@ -1271,7 +1347,7 @@ export default async function handler(req, res) {
                 options: opts.options || {}
               });
             } else {
-              executeCommandSandbox(nextCmdObj, opts.params || "", opts.options || {});
+              await executeCommandSandbox(nextCmdObj, opts.params || "", opts.options || {});
             }
           },
           getProperty: (k, defVal = undefined) => {
@@ -1417,11 +1493,12 @@ export default async function handler(req, res) {
         userProps,
         callTelegram,
         queueHttpRequest,
-        runCommandInSandbox: (target, p) => executeCommandSandbox(
-          commands.find(c => String(c.command || "").trim().toLowerCase() === String(target || "").trim().toLowerCase()),
-          p,
-          {}
-        )
+        runCommandInSandbox: async (target, p) => {
+          const resolved = findExactOrAliasCommand(target);
+          if (resolved?.cmd) {
+            await executeCommandSandbox(resolved.cmd, resolved.extractedParams || p, {});
+          }
+        }
       });
       sandbox.libs = libsInstance;
       sandbox.Libs = libsInstance;
@@ -1434,11 +1511,17 @@ export default async function handler(req, res) {
         return;
       }
 
+      // Wrap in async IIFE so Bots.Business top-level `return;` and `await` work without Illegal return statement
+      activeLineOffset = 1;
+      const wrappedCode = `(async function() {\n${codeToRun}\n})();`;
       const context = vm.createContext(sandbox);
-      vm.runInContext(codeToRun, context, { timeout: 2500 });
+      const executionResult = vm.runInContext(wrappedCode, context, { timeout: 2500 });
+      if (executionResult && typeof executionResult.then === "function") {
+        await executionResult;
+      }
     };
 
-    executeCommandSandbox(matched, params, {});
+    await executeCommandSandbox(matched, params, {});
 
     if (scheduledRuns.length > 0) {
       const existingQueue = (await fbGet(`bot_schedule/${botId}`)) || [];
@@ -1457,7 +1540,7 @@ export default async function handler(req, res) {
     return res.status(200).send("OK");
   } catch (err) {
     console.error("Webhook execution error:", err);
-    const errorReply = formatBotErrorMessage(err, activeCode);
+    const errorReply = formatBotErrorMessage(err, activeCode, activeLineOffset);
 
     if (activeToken && activeChatId) {
       await fetch(`${TELEGRAM_API_BASE}/bot${encodeURIComponent(activeToken)}/sendMessage`, {
@@ -1472,400 +1555,4 @@ export default async function handler(req, res) {
 
     return res.status(200).send("OK");
   }
-}
-
-/**
- * ============================================================================
- * SECTION 6: EXTENDED BJS COMMAND & WORKFLOW REFERENCE CATALOG
- * ============================================================================
- */
-export const BJS_STARTER_TEMPLATES = {
-  welcomeAndMenu: `
-let name = user.first_name || "Developer";
-Libs.Broadcast.registerUser(user.id, chat.chatid);
-
-Bot.sendInlineKeyboard([
-  [
-    { text: "Wallet", callback_data: "/wallet" },
-    { text: "Referral", callback_data: "/referral" }
-  ],
-  [
-    { text: "Shop", callback_data: "/shop" },
-    { text: "Help", callback_data: "/help" }
-  ]
-], "Welcome, " + name + "! Choose an option below:");
-`.trim(),
-
-  walletSystem: `
-let bal = Libs.Wallet.getBalance("USD", user.id);
-let dailyBonus = 5;
-let newBal = Libs.Wallet.add(dailyBonus, "USD", user.id);
-
-Bot.sendMessage(
-  "Wallet Balance\\n" +
-  "Previous: $" + bal + "\\n" +
-  "Bonus Added: +$" + dailyBonus + "\\n" +
-  "Current Balance: $" + newBal
-);
-`.trim(),
-
-  referralSystem: `
-let link = Libs.ReferralLib.getRefLink("YourBotUsername", "ref_");
-let count = Libs.ReferralLib.getReferralsCount(user.id);
-let earned = Libs.ReferralLib.getBalance(user.id);
-
-Bot.sendMessage(
-  "Your Referral Link:\\n" + link + "\\n\\n" +
-  "Total Referrals: " + count + "\\n" +
-  "Total Referral Bonus: " + earned
-);
-`.trim(),
-
-  groupModeration: `
-if (Libs.AntiSpam.hasBadWord(message) || Libs.AntiSpam.containsLink(message)) {
-  Api.deleteMessage({
-    chat_id: chat.chatid,
-    message_id: request.message_id
-  });
-  let resWarn = Libs.AntiSpam.warnUser(user.id, "Restricted content", 3);
-  Bot.sendMessage(
-    (user.first_name || "User") + " warned (" + resWarn.warns + "/" + resWarn.maxWarns + ")."
-  );
-  if (resWarn.reachedLimit) {
-    Api.banChatMember({
-      chat_id: chat.chatid,
-      user_id: user.id
-    });
-  }
-}
-`.trim(),
-
-  pollAndReaction: `
-Api.setMessageReaction({
-  message_id: request.message_id,
-  emoji: "🔥"
-});
-
-Api.sendPoll({
-  chat_id: chat.chatid,
-  question: "Which feature do you want next?",
-  options: ["Crypto Payments", "Auto Broadcast", "Mini App Integration"],
-  is_anonymous: false
-});
-`.trim(),
-
-  lotterySystem: `
-let pool = Bot.getProperty("active_lottery");
-if (!pool) {
-  pool = Libs.Lottery.create("main_draw", "VIP Bot Script Pack");
-  Bot.setProperty("active_lottery", pool.id);
-}
-let joined = Libs.Lottery.join(pool.id || pool, user.id);
-if (joined.ok) {
-  Bot.sendMessage("You entered the giveaway! Total entries: " + joined.totalEntries);
-} else {
-  Bot.sendMessage("Status: " + joined.error);
-}
-`.trim(),
-
-  shopCheckout: `
-Libs.Shop.addItem("vip_1", "Pro Bot Package", 15, 50);
-Libs.Shop.addToCart("vip_1", 1);
-let orderRes = Libs.Shop.checkoutCart("Instant delivery");
-if (orderRes.ok) {
-  Bot.sendMessage(
-    "Order Created!\\n" +
-    "Order ID: " + orderRes.order.orderId + "\\n" +
-    "Total: $" + orderRes.order.total
-  );
-}
-`.trim(),
-
-  httpApiFetch: `
-Libs.HTTPClient.get(
-  "https://api.github.com/users/octocat",
-  "/onHttpSuccess",
-  "/onHttpError"
-);
-Bot.sendMessage("Fetching data from external API...");
-`.trim(),
-
-  channelForceJoin: `
-let check = await Libs.ChannelCheck.checkAll(["@YourChannelUsername"], user.id);
-if (!check.allJoined) {
-  Bot.sendMessage("Please join required channel(s) first: " + check.missing.join(", "));
-} else {
-  Bot.sendMessage("Verified! Welcome to the bot.");
-}
-`.trim(),
-
-  randomPicker: `
-let items = ["10 Coins", "25 Coins", "50 Coins", "Try Again"];
-let pick = random(items);
-let luckScore = random(1, 100);
-Bot.sendMessage("You got: " + pick + " (Luck: " + luckScore + "/100)");
-`.trim()
-};
-
-/**
- * ============================================================================
- * SECTION 7: ADVANCED SANDBOX DIAGNOSTICS & MODULE REGISTRY
- * ============================================================================
- */
-export const BJS_ENGINE_CAPABILITIES = {
-  engineName: "MS BOTS CREATOR BJS VM Engine",
-  version: "3.0.0-full",
-  supportsES6: ["let", "const", "var", "arrowFunctions", "templateLiterals", "destructuring", "spread", "Map", "Set"],
-  errorFormat: "MS Bots Creator Error\\n{error line, error word}",
-  builtInNamespaces: [
-    "Bot",
-    "User",
-    "Api",
-    "HTTP",
-    "Libs",
-    "Utils",
-    "user",
-    "chat",
-    "request",
-    "message",
-    "params",
-    "command",
-    "options",
-    "random"
-  ],
-  builtInLibraries: [
-    "CoinPaymentsLib",
-    "ReferralLib",
-    "HTTPClient",
-    "ChannelCheck",
-    "GoogleSheets",
-    "RateLimiter",
-    "AntiSpam",
-    "Broadcast",
-    "Lottery",
-    "Shop",
-    "Wallet",
-    "Logger",
-    "StringUtils",
-    "DateUtils",
-    "CryptoUtils",
-    "Validator",
-    "Pagination",
-    "MenuBuilder"
-  ]
-};
-
-export const BJS_COMMAND_HOOKS = Object.freeze({
-  ON_START: "/start",
-  ON_WILDCARD: "*",
-  ON_REACTION: "/onreaction",
-  ON_JOIN_REQUEST: "/onjoinrequest",
-  ON_MEMBER_UPDATE: "/onmemberupdate",
-  ON_INLINE_QUERY: "/oninlinequery",
-  ON_PRE_CHECKOUT: "/onprecheckout",
-  ON_HTTP_SUCCESS: "/onHttpSuccess",
-  ON_HTTP_ERROR: "/onHttpError"
-});
-
-export function inspectCommandMetadata(cmdObj = {}) {
-  return {
-    id: cmdObj.id || null,
-    command: String(cmdObj.command || ""),
-    aliases: String(cmdObj.aliases || "")
-      .split(",")
-      .map(s => s.trim())
-      .filter(Boolean),
-    hasAnswer: Boolean(cmdObj.answer),
-    hasKeyboard: Boolean(cmdObj.keyboard),
-    groupOnly: cmdObj.groupOnly || null,
-    waitForAnswer: Boolean(cmdObj.waitForAnswer),
-    autoRetry: Number(cmdObj.autoRetry || 600),
-    codeLines: String(cmdObj.code || "").split(/\r?\n/).length
-  };
-}
-
-export function buildExecutionReport({ botId, matchedCommand, userId, chatId, success, errorInfo = null }) {
-  return {
-    timestamp: new Date().toISOString(),
-    botId,
-    command: matchedCommand || null,
-    userId: userId || null,
-    chatId: chatId || null,
-    status: success ? "SUCCESS" : "FAILED",
-    error: errorInfo
-  };
-}
-
-export function normalizeTelegramUpdate(rawUpdate = {}) {
-  const u = typeof rawUpdate === "string" ? safeJsonParse(rawUpdate, {}) : (rawUpdate || {});
-  return {
-    updateId: u.update_id || null,
-    hasMessage: Boolean(u.message),
-    hasEditedMessage: Boolean(u.edited_message),
-    hasCallbackQuery: Boolean(u.callback_query),
-    hasInlineQuery: Boolean(u.inline_query),
-    hasMessageReaction: Boolean(u.message_reaction),
-    hasChatJoinRequest: Boolean(u.chat_join_request),
-    hasChatMember: Boolean(u.chat_member || u.my_chat_member),
-    hasPreCheckoutQuery: Boolean(u.pre_checkout_query)
-  };
-}
-
-export function sanitizeBotToken(token) {
-  const clean = String(token || "").trim();
-  if (!clean) return "";
-  return clean.replace(/\s+/g, "");
-}
-
-export function buildBotApiUrl(token, method) {
-  const cleanToken = sanitizeBotToken(token);
-  const cleanMethod = String(method || "").replace(/^\/+/, "");
-  return `${TELEGRAM_API_BASE}/bot${encodeURIComponent(cleanToken)}/${cleanMethod}`;
-}
-
-export function chunkArray(arr = [], size = 2) {
-  const list = Array.isArray(arr) ? arr : [];
-  const chunkSize = Math.max(1, Number(size) || 2);
-  const chunks = [];
-  for (let i = 0; i < list.length; i += chunkSize) {
-    chunks.push(list.slice(i, i + chunkSize));
-  }
-  return chunks;
-}
-
-export function deepCloneObject(obj) {
-  try {
-    return JSON.parse(JSON.stringify(obj));
-  } catch (_) {
-    return obj;
-  }
-}
-
-export function mergeShallow(target = {}, source = {}) {
-  return {
-    ...(target && typeof target === "object" ? target : {}),
-    ...(source && typeof source === "object" ? source : {})
-  };
-}
-
-export function extractCommandArgs(text = "") {
-  const parts = String(text || "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return { command: "", args: [], rawArgs: "" };
-  }
-  const command = parts[0];
-  const args = parts.slice(1);
-  return {
-    command,
-    args,
-    rawArgs: args.join(" ")
-  };
-}
-
-export function formatKeyValueList(obj = {}, title = "Details") {
-  const entries = Object.entries(obj || {});
-  if (entries.length === 0) return `${title}: empty`;
-  const lines = entries.map(([k, v]) => `• *${escapeMarkdownV1(k)}*: ${escapeMarkdownV1(String(v))}`);
-  return `*${escapeMarkdownV1(title)}*\n` + lines.join("\n");
-}
-
-export function computePercentage(part, total, decimals = 2) {
-  const p = Number(part || 0);
-  const t = Number(total || 0);
-  if (!t || !Number.isFinite(p) || !Number.isFinite(t)) return 0;
-  const factor = Math.pow(10, Math.max(0, Number(decimals) || 0));
-  return Math.round(((p / t) * 100) * factor) / factor;
-}
-
-export function clampNumber(val, min, max) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return min;
-  return Math.min(Math.max(n, min), max);
-}
-
-export function generateNumericOtp(digits = 6) {
-  const len = clampNumber(digits, 4, 10);
-  let otp = "";
-  for (let i = 0; i < len; i++) {
-    otp += String(Math.floor(Math.random() * 10));
-  }
-  return otp;
-}
-
-export function maskSecretValue(secret = "", visibleChars = 4) {
-  const str = String(secret || "");
-  if (str.length <= visibleChars) return "*".repeat(str.length);
-  return str.slice(0, visibleChars) + "*".repeat(Math.min(12, str.length - visibleChars));
-}
-
-export function buildInlinePaginationButtons(page, totalPages, prefix = "/page_") {
-  const row = [];
-  if (page > 1) {
-    row.push({ text: "Prev", callback_data: `${prefix}${page - 1}` });
-  }
-  row.push({ text: `${page}/${totalPages}`, callback_data: "noop" });
-  if (page < totalPages) {
-    row.push({ text: "Next", callback_data: `${prefix}${page + 1}` });
-  }
-  return [row];
-}
-
-export function parseCommandFlags(text = "") {
-  const flags = {};
-  const positional = [];
-  const tokens = String(text || "").trim().split(/\s+/).filter(Boolean);
-  for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i];
-    if (tok.startsWith("--")) {
-      const clean = tok.slice(2);
-      if (clean.includes("=")) {
-        const [k, ...rest] = clean.split("=");
-        flags[k] = rest.join("=");
-      } else if (i + 1 < tokens.length && !tokens[i + 1].startsWith("--")) {
-        flags[clean] = tokens[i + 1];
-        i++;
-      } else {
-        flags[clean] = true;
-      }
-    } else {
-      positional.push(tok);
-    }
-  }
-  return { flags, positional };
-}
-
-export function createMemoryCache(ttlMs = 30000) {
-  const store = new Map();
-  return {
-    get: (key) => {
-      const item = store.get(key);
-      if (!item) return null;
-      if (Date.now() > item.expiresAt) {
-        store.delete(key);
-        return null;
-      }
-      return item.value;
-    },
-    set: (key, value, customTtl = ttlMs) => {
-      store.set(key, {
-        value,
-        expiresAt: Date.now() + customTtl
-      });
-    },
-    delete: (key) => store.delete(key),
-    clear: () => store.clear()
-  };
-}
-
-export function summarizeBotHealth(bot = {}) {
-  const cmds = Array.isArray(bot.commands) ? bot.commands : [];
-  return {
-    id: bot.id || null,
-    name: bot.name || "Unnamed Bot",
-    status: bot.status || "stopped",
-    hasToken: Boolean(bot.token),
-    totalCommands: cmds.length,
-    wildcardEnabled: cmds.some(c => String(c.command || "").trim() === "*"),
-    startEnabled: cmds.some(c => String(c.command || "").trim().toLowerCase() === "/start")
-  };
 }
