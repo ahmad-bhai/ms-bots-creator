@@ -5,7 +5,7 @@
     { "source": "/logout", "destination": "/api/auth?action=logout" },
     { "source": "/api/auth", "destination": "/api/auth.js" },
     { "source": "/api/bots", "destination": "/api/bots.js" },
-    { "source": "/api/admin", "destination": "/api/admin.js" },
+    { "source": "/api/webhook/:botId", "destination": "/api/webhook.js?botId=:botId" },
     { "source": "/api/webhook/(.*)", "destination": "/api/webhook.js?botId=$1" }
   ]
 }
