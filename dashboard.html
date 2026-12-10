@@ -12,6 +12,54 @@
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="stylesheet" href="app.css" />
   <script src="config.js"></script>
+  <style>
+    .bjs-editor-shell {
+      display: flex;
+      width: 100%;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0d1117;
+    }
+    .bjs-line-gutter {
+      width: 44px;
+      min-width: 44px;
+      padding: 12px 6px;
+      margin: 0;
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #6e7681;
+      background: rgba(255, 255, 255, 0.03);
+      border-right: 1px solid var(--border-color);
+      user-select: none;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .bjs-editor-shell .code-textarea {
+      flex: 1;
+      border: none !important;
+      border-radius: 0 !important;
+      margin: 0 !important;
+      padding: 12px !important;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+      font-size: 13px !important;
+      line-height: 1.55 !important;
+      white-space: pre;
+      overflow-x: auto;
+      overflow-y: auto;
+      min-height: 320px;
+      box-sizing: border-box;
+    }
+    .bjs-editor-shell.scheme-github-light {
+      background: #ffffff;
+    }
+    .bjs-editor-shell.scheme-github-light .bjs-line-gutter {
+      background: #f6f8fa;
+      color: #57606a;
+    }
+  </style>
 </head>
 <body>
   <!-- TOPBAR -->
@@ -148,6 +196,9 @@
             <div style="font-size:13px; color:var(--text-secondary); margin-top:3px;">
               ID: <span id="detailBotId">0000000</span>
             </div>
+            <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+              Admin IDs: <span id="detailBotAdmins">None set</span>
+            </div>
           </div>
           <span id="detailBotStatusPill" style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:700; background:rgba(15,175,89,0.16); color:#0faf59; flex-shrink:0;">
             <span class="status-dot works"></span>
@@ -214,7 +265,17 @@
         </div>
       </div>
 
-      <textarea id="commandCodeArea" class="code-textarea scheme-dark" spellcheck="false" placeholder="// Write BJS Bot Code here..."></textarea>
+      <div class="bjs-editor-shell scheme-dark" id="bjsEditorShell">
+        <pre class="bjs-line-gutter" id="commandLineNumbers">1</pre>
+        <textarea
+          id="commandCodeArea"
+          class="code-textarea scheme-dark"
+          spellcheck="false"
+          oninput="updateEditorLineNumbers()"
+          onscroll="syncEditorScroll()"
+          placeholder="// Write BJS Bot Code here..."
+        ></textarea>
+      </div>
 
       <div style="display:flex; gap:10px; margin-top:14px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="closeCommandEditor()">Cancel</button>
@@ -324,6 +385,10 @@
         <label class="form-label">Token (Optional)</label>
         <input type="text" id="newBotToken" class="form-input" placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" />
       </div>
+      <div class="form-group">
+        <label class="form-label">Admin Telegram ID(s) (Optional)</label>
+        <input type="text" id="newBotAdminIds" class="form-input" placeholder="e.g. 7476086614" />
+      </div>
 
       <div style="background:var(--bg-input); border:1px solid var(--border-color); border-radius:14px; padding:13px; margin:14px 0;">
         <div style="font-size:13px; font-weight:700; margin-bottom:5px;">How to get Token?</div>
@@ -357,6 +422,10 @@
         <label class="form-label">Token</label>
         <input type="text" id="editBotToken" class="form-input" placeholder="Paste Telegram Bot Token" />
       </div>
+      <div class="form-group">
+        <label class="form-label">Admin Telegram ID(s) (comma separated)</label>
+        <input type="text" id="editBotAdminIds" class="form-input" placeholder="e.g. 7476086614" />
+      </div>
       <button class="btn btn-danger" style="margin-bottom:14px;" onclick="deleteCurrentBot()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -383,8 +452,8 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Command (use * for all messages)</label>
-        <input type="text" id="cmdNameInput" class="form-input" placeholder="/start" />
+        <label class="form-label">Command (e.g. /start, Home 🏠, or *)</label>
+        <input type="text" id="cmdNameInput" class="form-input" placeholder="/start or Home 🏠" />
       </div>
       <div class="form-group">
         <label class="form-label">Answer</label>
@@ -405,6 +474,14 @@
       <div class="form-group">
         <label class="form-label">Allowed only for group</label>
         <input type="text" id="cmdGroupInput" class="form-input" placeholder="Group ID, title, or leave empty" />
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 13px; background:var(--bg-input); border-radius:13px; border:1px solid var(--border-color); margin-bottom:12px;">
+        <span style="font-size:14px; font-weight:600;">Admin only command</span>
+        <label class="switch">
+          <input type="checkbox" id="cmdAdminOnlyToggle" />
+          <span class="slider"></span>
+        </label>
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 13px; background:var(--bg-input); border-radius:13px; border:1px solid var(--border-color); margin-bottom:12px;">
@@ -437,29 +514,31 @@
       </div>
     </div>
   </div>
+
   <script>
     const MS_EMOJI_ENDPOINT = "https://magic-scripts-online.vercel.app/heart";
+    const FIREBASE_RTDB_URL = "https://leaderboard-fa467-default-rtdb.firebaseio.com";
 
-async function renderTelegramEmojis(text) {
-  const raw = String(text ?? "");
-  if (!raw) return "";
-  try {
-    const res = await fetch(`${MS_EMOJI_ENDPOINT}?text=${encodeURIComponent(raw)}`);
-    if (res.ok) {
-      const contentType = res.headers.get("content-type") || "";
-      if (contentType.includes("application/json")) {
-        const j = await res.json();
-        if (j && (j.html || j.result || j.text)) return j.html || j.result || j.text;
-      } else {
-        const t = await res.text();
-        if (t) return t;
-      }
+    async function renderTelegramEmojis(text) {
+      const raw = String(text ?? "");
+      if (!raw) return "";
+      try {
+        const res = await fetch(`${MS_EMOJI_ENDPOINT}?text=${encodeURIComponent(raw)}`);
+        if (res.ok) {
+          const contentType = res.headers.get("content-type") || "";
+          if (contentType.includes("application/json")) {
+            const j = await res.json();
+            if (j && (j.html || j.result || j.text)) return j.html || j.result || j.text;
+          } else {
+            const t = await res.text();
+            if (t) return t;
+          }
+        }
+      } catch (_) {}
+      return escapeHtml(raw);
     }
-  } catch (_) {}
-  return escapeHtml(raw);
-}
-
   </script>
+
   <script>
     let session = null;
     let bots = [];
@@ -469,7 +548,6 @@ async function renderTelegramEmojis(text) {
     let searchQuery = "";
     let deferredInstallPrompt = null;
 
-    // Register Service Worker for PWA
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => null);
     }
@@ -604,6 +682,43 @@ async function renderTelegramEmojis(text) {
       document.getElementById("customDialog").classList.add("active");
     }
 
+    function updateEditorLineNumbers() {
+      const area = document.getElementById("commandCodeArea");
+      const gutter = document.getElementById("commandLineNumbers");
+      if (!area || !gutter) return;
+      const lineCount = Math.max(1, String(area.value || "").split("\n").length);
+      let nums = "";
+      for (let i = 1; i <= lineCount; i++) {
+        nums += i + (i < lineCount ? "\n" : "");
+      }
+      gutter.textContent = nums;
+    }
+
+    function syncEditorScroll() {
+      const area = document.getElementById("commandCodeArea");
+      const gutter = document.getElementById("commandLineNumbers");
+      if (area && gutter) {
+        gutter.scrollTop = area.scrollTop;
+      }
+    }
+
+    async function patchBotAdminIds(botId, adminIdsStr) {
+      const cleanIds = String(adminIdsStr || "")
+        .split(/[\s,;|]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const joined = cleanIds.join(",");
+      await fetch(`${FIREBASE_RTDB_URL}/bots/${encodeURIComponent(botId)}.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          adminIds: joined,
+          adminId: cleanIds[0] || ""
+        })
+      }).catch(() => null);
+      return joined;
+    }
+
     async function initApp() {
       const savedTheme = localStorage.getItem("ms_theme") || "dark";
       changeAppTheme(savedTheme, false);
@@ -699,6 +814,7 @@ async function renderTelegramEmojis(text) {
     function openNewBotModal() {
       document.getElementById("newBotName").value = "";
       document.getElementById("newBotToken").value = "";
+      document.getElementById("newBotAdminIds").value = "";
       document.getElementById("newBotModal").classList.add("open");
     }
 
@@ -709,9 +825,10 @@ async function renderTelegramEmojis(text) {
     async function createBot() {
       const name = document.getElementById("newBotName").value.trim();
       const token = document.getElementById("newBotToken").value.trim();
+      const adminIdsRaw = document.getElementById("newBotAdminIds").value.trim();
 
-      if (!name) {
-        return showDialog("Alert", "Name required");
+      if (!name && !token) {
+        return showDialog("Alert", "Name or Token required");
       }
 
       const res = await fetch("/api/bots?action=create", {
@@ -726,6 +843,10 @@ async function renderTelegramEmojis(text) {
       });
       const data = await res.json();
       if (!data.ok) return showDialog("Alert", data.error || "Could not create bot.");
+
+      if (adminIdsRaw) {
+        data.bot.adminIds = await patchBotAdminIds(data.bot.id, adminIdsRaw);
+      }
 
       closeModal("newBotModal");
       bots.unshift(data.bot);
@@ -745,6 +866,7 @@ async function renderTelegramEmojis(text) {
 
       document.getElementById("detailBotName").innerText = currentBot.name;
       document.getElementById("detailBotId").innerText = currentBot.id;
+      document.getElementById("detailBotAdmins").innerText = currentBot.adminIds ? String(currentBot.adminIds) : "None set";
       updateBotStatusUI();
       updateCommandsCount();
       switchBotTab("dashboard");
@@ -811,12 +933,14 @@ async function renderTelegramEmojis(text) {
     function openEditBotModal() {
       document.getElementById("editBotName").value = currentBot.name;
       document.getElementById("editBotToken").value = currentBot.token || "";
+      document.getElementById("editBotAdminIds").value = currentBot.adminIds || currentBot.adminId || "";
       document.getElementById("editBotModal").classList.add("open");
     }
 
     async function saveBotEdits() {
       const name = document.getElementById("editBotName").value.trim();
       const token = document.getElementById("editBotToken").value.trim();
+      const adminIdsRaw = document.getElementById("editBotAdminIds").value.trim();
       if (!name) return showDialog("Alert", "Name required");
 
       const res = await fetch("/api/bots?action=update", {
@@ -832,13 +956,16 @@ async function renderTelegramEmojis(text) {
       });
       const data = await res.json();
       if (data.ok) {
-        currentBot.name = name;
+        const savedAdminIds = await patchBotAdminIds(currentBot.id, adminIdsRaw);
+        currentBot.name = data.bot?.name || name;
         currentBot.token = token;
-        document.getElementById("headerTitle").innerText = name;
-        document.getElementById("detailBotName").innerText = name;
+        currentBot.adminIds = savedAdminIds;
+        document.getElementById("headerTitle").innerText = currentBot.name;
+        document.getElementById("detailBotName").innerText = currentBot.name;
+        document.getElementById("detailBotAdmins").innerText = savedAdminIds || "None set";
         closeModal("editBotModal");
         renderBotsList();
-        showDialog("Saved", "Bot changes saved and webhook synced.");
+        showDialog("Saved", "Bot changes, Admin IDs, and webhook synced.");
       }
     }
 
@@ -917,6 +1044,7 @@ async function renderTelegramEmojis(text) {
       document.getElementById("cmdHelpInput").value = "";
       document.getElementById("cmdKeyboardInput").value = "";
       document.getElementById("cmdGroupInput").value = "";
+      document.getElementById("cmdAdminOnlyToggle").checked = false;
       document.getElementById("cmdWaitToggle").checked = false;
       document.getElementById("cmdRetryInput").value = "600";
       document.getElementById("commandMetaModal").classList.add("open");
@@ -933,24 +1061,24 @@ async function renderTelegramEmojis(text) {
       document.getElementById("cmdHelpInput").value = currentCommand.help || "";
       document.getElementById("cmdKeyboardInput").value = currentCommand.keyboard || "";
       document.getElementById("cmdGroupInput").value = currentCommand.groupOnly || "";
+      document.getElementById("cmdAdminOnlyToggle").checked = Boolean(currentCommand.adminOnly);
       document.getElementById("cmdWaitToggle").checked = Boolean(currentCommand.waitForAnswer);
       document.getElementById("cmdRetryInput").value = currentCommand.autoRetry || 600;
       document.getElementById("commandMetaModal").classList.add("open");
     }
 
     async function submitCommandMeta() {
-      const rawCmd = document.getElementById("cmdNameInput").value.trim();
-      if (!rawCmd) return showDialog("Alert", "Command name is required (e.g. /start or *)");
-
-      const formattedCmd = (rawCmd === "*" || rawCmd.startsWith("/")) ? rawCmd : "/" + rawCmd;
+      const exactCmd = document.getElementById("cmdNameInput").value.trim();
+      if (!exactCmd) return showDialog("Alert", "Command name is required (e.g. /start, Home 🏠, or *)");
 
       const payload = {
-        command: formattedCmd,
+        command: exactCmd,
         answer: document.getElementById("cmdAnswerInput").value.trim(),
         aliases: document.getElementById("cmdAliasesInput").value.trim(),
         help: document.getElementById("cmdHelpInput").value.trim(),
         keyboard: document.getElementById("cmdKeyboardInput").value.trim(),
         groupOnly: document.getElementById("cmdGroupInput").value.trim(),
+        adminOnly: document.getElementById("cmdAdminOnlyToggle").checked,
         waitForAnswer: document.getElementById("cmdWaitToggle").checked,
         autoRetry: Number(document.getElementById("cmdRetryInput").value || 600)
       };
@@ -988,6 +1116,7 @@ async function renderTelegramEmojis(text) {
       document.getElementById("headerTitle").innerText = currentCommand.command;
       document.getElementById("editorCmdTitle").innerText = currentCommand.command;
       document.getElementById("commandCodeArea").value = currentCommand.code || "";
+      updateEditorLineNumbers();
     }
 
     function closeCommandEditor() {
@@ -1139,7 +1268,9 @@ async function renderTelegramEmojis(text) {
 
     function changeEditorScheme(scheme, save = true) {
       const area = document.getElementById("commandCodeArea");
+      const shell = document.getElementById("bjsEditorShell");
       if (area) area.className = "code-textarea " + scheme;
+      if (shell) shell.className = "bjs-editor-shell " + scheme;
       const map = {
         "scheme-dark": "GitHub Dark",
         "scheme-github-light": "GitHub Light",
