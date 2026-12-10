@@ -77,6 +77,19 @@ async function fbDelete(path) {
   }
 }
 
+function resolveBotIdFromRequest(req) {
+  const queryId = String(req.query?.botId || "").trim();
+  if (queryId) return queryId;
+
+  const cleanPath = String(req.url || "").split("?")[0];
+  const segments = cleanPath.split("/").filter(Boolean);
+  const lastSeg = segments[segments.length - 1] || "";
+  if (lastSeg && lastSeg !== "webhook" && lastSeg !== "webhook.js") {
+    return decodeURIComponent(lastSeg).trim();
+  }
+  return "";
+}
+
 /**
  * ============================================================================
  * SECTION 2: ERROR LINE & ERROR WORD EXTRACTOR
@@ -94,7 +107,7 @@ function extractErrorLocation(err, code = "") {
   const stackMatches = [
     stackStr.match(/<anonymous>:(\d+):(\d+)/),
     stackStr.match(/evalmachine\.<anonymous>:(\d+):(\d+)/),
-    stackStr.match(/VM\d+:\d+/),
+    stackStr.match(/VM\d+:(\d+)/),
     stackStr.match(/:(\d+):(\d+)/)
   ];
 
@@ -291,25 +304,6 @@ function parseCsvTable(csvText) {
 /**
  * ============================================================================
  * SECTION 4: BUILT-IN BJS LIBRARIES ENGINE (Libs.*)
- * Provides realistic, usable helper libraries inside every command sandbox:
- * - Libs.CoinPaymentsLib
- * - Libs.ReferralLib
- * - Libs.HTTPClient
- * - Libs.ChannelCheck
- * - Libs.GoogleSheets
- * - Libs.RateLimiter
- * - Libs.AntiSpam
- * - Libs.Broadcast
- * - Libs.Lottery
- * - Libs.Shop
- * - Libs.Wallet
- * - Libs.Logger
- * - Libs.StringUtils
- * - Libs.DateUtils
- * - Libs.CryptoUtils
- * - Libs.Validator
- * - Libs.Pagination
- * - Libs.MenuBuilder
  * ============================================================================
  */
 function createBuiltInLibs({
@@ -326,7 +320,6 @@ function createBuiltInLibs({
   const uid = String(tgUser?.id || chatObj?.id || "anonymous");
   const cid = chatObj?.id;
 
-  // 1. CoinPaymentsLib
   const CoinPaymentsLib = {
     setConfig: (cfg = {}) => {
       botProps._cp_config = {
@@ -378,7 +371,6 @@ function createBuiltInLibs({
     listTransactions: () => botProps._cp_transactions || []
   };
 
-  // 2. ReferralLib
   const ReferralLib = {
     getRefLink: (botUsername, prefix = "ref_") => {
       const cleanBot = String(botUsername || "").replace(/^@/, "");
@@ -437,7 +429,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 3. HTTPClient
   const HTTPClient = {
     get: (url, onSuccessCmd = "", onErrorCmd = "", headers = {}) => {
       queueHttpRequest({
@@ -495,7 +486,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 4. ChannelCheck (Subscription Verification)
   const ChannelCheck = {
     isMember: async (channelUsernameOrId, userId = tgUser?.id) => {
       if (!botToken || !channelUsernameOrId || !userId) return false;
@@ -525,7 +515,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 5. GoogleSheets (Webhook / Apps Script Bridge)
   const GoogleSheets = {
     setEndpoint: (webhookUrl) => {
       botProps._gs_endpoint = String(webhookUrl || "").trim();
@@ -558,7 +547,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 6. RateLimiter
   const RateLimiter = {
     check: (key = "global", maxRequests = 5, windowSeconds = 10) => {
       const nowSec = Math.floor(Date.now() / 1000);
@@ -577,7 +565,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 7. AntiSpam & Moderation Helpers
   const AntiSpam = {
     containsLink: (text = "") => /(https?:\/\/|t\.me\/|telegram\.me\/|www\.)\S+/i.test(String(text || "")),
     containsMention: (text = "") => /@[A-Za-z0-9_]{3,}/.test(String(text || "")),
@@ -613,7 +600,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 8. Broadcast Helper
   const Broadcast = {
     registerUser: (targetUserId = tgUser?.id, targetChatId = cid) => {
       if (!targetUserId && !targetChatId) return;
@@ -647,7 +633,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 9. Lottery / Giveaway Helper
   const Lottery = {
     create: (poolId, prizeText) => {
       const pools = botProps._lottery_pools || {};
@@ -682,7 +667,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 10. Shop / Cart / Orders Helper
   const Shop = {
     addItem: (itemId, title, price, stock = 9999) => {
       const items = botProps._shop_items || {};
@@ -730,7 +714,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 11. Wallet / Points / Balance Helper
   const Wallet = {
     getBalance: (currency = "MAIN", targetUserId = uid) => {
       const wallets = botProps._wallets || {};
@@ -760,7 +743,6 @@ function createBuiltInLibs({
     }
   };
 
-  // 12. Logger
   const Logger = {
     log: (level, message, meta = null) => {
       const logs = botProps._bot_logs || [];
@@ -780,7 +762,6 @@ function createBuiltInLibs({
     getLogs: (limit = 25) => (botProps._bot_logs || []).slice(-Number(limit || 25))
   };
 
-  // 13. StringUtils, DateUtils, CryptoUtils, Validator, Pagination, MenuBuilder
   const StringUtils = {
     trim: (s) => String(s ?? "").trim(),
     upper: (s) => String(s ?? "").toUpperCase(),
@@ -910,7 +891,7 @@ export default async function handler(req, res) {
     return res.status(200).send("MS BOTS CREATOR Webhook Engine Active");
   }
 
-  const botId = String(req.query.botId || "").trim();
+  const botId = resolveBotIdFromRequest(req);
   if (!botId) {
     return res.status(200).send("OK");
   }
@@ -921,7 +902,8 @@ export default async function handler(req, res) {
 
   try {
     const bot = await fbGet(`bots/${botId}`);
-    if (!bot || bot.status !== "works" || !bot.token) {
+    const botStatus = String(bot?.status || "").trim().toLowerCase();
+    if (!bot || botStatus !== "works" || !bot.token) {
       return res.status(200).send("Bot inactive");
     }
 
@@ -1008,14 +990,12 @@ export default async function handler(req, res) {
     let matched = null;
     let params = "";
 
-    // Priority 1: Pre-checkout query
     if (isPreCheckout) {
       matched =
         commands.find(c => String(c.command || "").trim().toLowerCase() === "/onprecheckout") ||
         commands.find(c => String(c.command || "").trim() === "*");
     }
 
-    // Priority 2: Inline query
     if (!matched && isInlineQuery) {
       matched =
         commands.find(c => String(c.command || "").trim().toLowerCase() === "/oninlinequery") ||
@@ -1023,28 +1003,24 @@ export default async function handler(req, res) {
       params = text.trim();
     }
 
-    // Priority 3: Join request
     if (!matched && isJoinRequest) {
       matched =
         commands.find(c => String(c.command || "").trim().toLowerCase() === "/onjoinrequest") ||
         commands.find(c => String(c.command || "").trim() === "*");
     }
 
-    // Priority 4: Reaction update
     if (!matched && isReaction && !text) {
       matched =
         commands.find(c => String(c.command || "").trim().toLowerCase() === "/onreaction") ||
         commands.find(c => String(c.command || "").trim() === "*");
     }
 
-    // Priority 5: Chat member update
     if (!matched && isMemberUpdate && !text) {
       matched =
         commands.find(c => String(c.command || "").trim().toLowerCase() === "/onmemberupdate") ||
         commands.find(c => String(c.command || "").trim() === "*");
     }
 
-    // Priority 6: Wait-for-answer state
     if (!matched && userState.waitingCommand && !text.startsWith("/")) {
       matched = commands.find(
         c => String(c.command || "").toLowerCase() === String(userState.waitingCommand).toLowerCase()
@@ -1053,7 +1029,6 @@ export default async function handler(req, res) {
       userState.waitingCommand = null;
     }
 
-    // Priority 7: Exact command, alias, or wildcard "*"
     if (!matched && text) {
       const trimmed = text.trim();
       const baseCmd = trimmed.split(/\s+/)[0].toLowerCase();
@@ -1080,7 +1055,6 @@ export default async function handler(req, res) {
 
     activeCode = String(matched.code || "");
 
-    // Group restriction check ("Allowed only for group")
     if (matched.groupOnly && String(matched.groupOnly).trim() !== "") {
       const isGroup = rawChat.type === "group" || rawChat.type === "supergroup";
       if (!isGroup) {
@@ -1450,6 +1424,7 @@ export default async function handler(req, res) {
         )
       });
       sandbox.libs = libsInstance;
+      sandbox.Libs = libsInstance;
 
       const codeToRun = String(cmdObj.code || "").trim();
       if (!codeToRun) {
@@ -1502,9 +1477,6 @@ export default async function handler(req, res) {
 /**
  * ============================================================================
  * SECTION 6: EXTENDED BJS COMMAND & WORKFLOW REFERENCE CATALOG
- * Documentation helpers & template generators for developers building advanced
- * Telegram bots on MS BOTS CREATOR (Shops, Referrals, Moderation, Polls,
- * Lotteries, Wallets, Inline Menus, State Machines & API Integrations).
  * ============================================================================
  */
 export const BJS_STARTER_TEMPLATES = {
@@ -1683,7 +1655,6 @@ export const BJS_ENGINE_CAPABILITIES = {
   ]
 };
 
-// Padding & structural enterprise modules for large-scale maintainability
 export const BJS_COMMAND_HOOKS = Object.freeze({
   ON_START: "/start",
   ON_WILDCARD: "*",
